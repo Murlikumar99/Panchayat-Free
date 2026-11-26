@@ -1,6 +1,13 @@
 import type { Metadata, Viewport } from 'next';
 import { Plus_Jakarta_Sans, DM_Sans, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
+import {
+  SEO_DESCRIPTION,
+  SEO_KEYWORDS,
+  SEO_SITE_NAME,
+  SEO_TITLE,
+  getSiteUrl,
+} from '@/lib/seo';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -23,21 +30,43 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
+const siteUrl = getSiteUrl();
+
 export const metadata: Metadata = {
-  title: 'Prime Video: Panchayat - Season 5',
-  description:
-    'Facing a hostile work environment under the new leadership, Abhishek prepares to move on with his MBA plans, but first he must tie up loose ends in Phulera.',
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: SEO_TITLE,
+    template: '%s | Panchayat S1-S5 Free Watch & Download',
+  },
+  description: SEO_DESCRIPTION,
+  keywords: SEO_KEYWORDS,
+  alternates: {
+    canonical: '/',
+  },
   openGraph: {
-    title: 'Watch Panchayat Season 5 — Prime Video',
-    description:
-      'Facing a hostile work environment under the new leadership, Abhishek prepares to move on with his MBA plans, but first he must tie up loose ends in Phulera.',
+    title: SEO_TITLE,
+    description: SEO_DESCRIPTION,
+    url: '/',
+    siteName: SEO_SITE_NAME,
     type: 'video.tv_show',
+    images: [
+      {
+        url: '/assets/primevideo/s5-hero.jpg',
+        width: 1280,
+        height: 720,
+        alt: 'Panchayat Seasons 1 to 5 - Free Watch & Download',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Prime Video: Panchayat - Season 5',
-    description:
-      'Facing a hostile work environment under the new leadership, Abhishek prepares to move on with his MBA plans, but first he must tie up loose ends in Phulera.',
+    title: SEO_TITLE,
+    description: SEO_DESCRIPTION,
+    images: ['/assets/primevideo/s5-hero.jpg'],
+  },
+  robots: {
+    index: true,
+    follow: true,
   },
 };
 

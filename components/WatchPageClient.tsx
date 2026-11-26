@@ -26,17 +26,24 @@ export function WatchPageClient() {
     );
   }, [seasonParam, epParam]);
 
+  const effectiveIsTrailer = isTrailer || (seasonParam === 5 && !urlParam);
+
   const resolvedInitialUrl =
     urlParam ||
-    (isTrailer
+    (effectiveIsTrailer
       ? SEASON_5_TRAILER_URL
       : (episode?.videoUrl || DEFAULT_VIDEO_URL));
 
   return (
     <PlaybackModal
-      key={`${isTrailer ? 'trailer' : episode.id}-${resolvedInitialUrl}`}
-      episode={isTrailer ? null : episode}
-      isTrailer={isTrailer}
+      key={`${effectiveIsTrailer ? 'trailer' : episode.id}-${resolvedInitialUrl}`}
+      episode={effectiveIsTrailer ? null : episode}
+      isTrailer={effectiveIsTrailer}
+      trailerTitle={
+        effectiveIsTrailer
+          ? 'Season 5 (Coming Soon, Dec 3, 2026) - Official Trailer'
+          : undefined
+      }
       initialUrl={resolvedInitialUrl}
       standalone
       onSelectEpisode={(nextEp) => {

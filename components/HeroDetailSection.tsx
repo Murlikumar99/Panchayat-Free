@@ -80,7 +80,7 @@ export function HeroDetailSection({
       <div className="pointer-events-none absolute inset-0 hidden overflow-hidden lg:block">
         <Image
           src={currentSeason.heroBanner ?? SHOW_HERO_IMAGE}
-          alt={`Panchayat Season ${currentSeason.seasonNumber} — Hero Banner`}
+          alt={`Panchayat Season ${currentSeason.seasonNumber} - Hero Banner`}
           fill
           priority
           sizes="100vw"
@@ -97,7 +97,7 @@ export function HeroDetailSection({
         />
       </div>
 
-      {/* Mobile & Tablet Edge-to-Edge Top Poster Artwork (Exact Screenshot 3 Layout) */}
+      {/* Mobile & Tablet Edge-to-Edge Top Poster Artwork */}
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0b131d] lg:hidden">
         <Image
           src={currentSeason.heroBanner ?? SHOW_HERO_IMAGE}
@@ -131,13 +131,13 @@ export function HeroDetailSection({
               />
             </div>
             <h1 className="sr-only">
-              Panchayat — Season {currentSeason.seasonNumber}
+              Panchayat - Season {currentSeason.seasonNumber}
             </h1>
           </div>
 
           {/* Primary Action + 4-Button Utility Bar */}
           <div className="mt-4 lg:mt-6 lg:flex lg:flex-wrap lg:items-center lg:gap-4">
-            {/* Solid White Full-Width CTA (Exact Screenshot 3 "Watch trailer" CTA) */}
+            {/* Solid White Full-Width Primary CTA */}
             <button
               type="button"
               onClick={handlePrimaryAction}
@@ -338,7 +338,7 @@ export function HeroDetailSection({
             </span>
           </div>
 
-          {/* Full-Width Season Selector Box (Exact Screenshot 3 & 4 Control) */}
+          {/* Full-Width Season Selector Box */}
           <div ref={dropdownRef} className="relative z-30 mt-6 lg:max-w-sm">
             <button
               type="button"

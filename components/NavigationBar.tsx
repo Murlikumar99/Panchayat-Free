@@ -35,8 +35,7 @@ const MENU_BROWSE_LINKS = [
 ];
 
 const PROFILES = [
-  { id: 'Murli Kumar', label: 'Murli Kumar', initials: 'MK' },
-  { id: 'Murli kumar', label: 'Murli kumar', initials: 'MK' },
+  { id: 'Viewer', label: 'Viewer', initials: 'VW' },
   { id: 'Kids', label: 'Kids', initials: 'KD' },
 ];
 
@@ -156,7 +155,7 @@ export function NavigationBar({
               </nav>
             </div>
 
-            {/* Center Slot (Mobile Only): Centered "prime video" Wordmark matching screenshots */}
+            {/* Center Slot (Mobile Only): Centered "prime video" Wordmark */}
             <button
               type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
@@ -238,7 +237,7 @@ export function NavigationBar({
                 </AnimatePresence>
               </div>
 
-              {/* Profile Avatar (Exact Blue-Teal Circular Profile Sphere from Screenshots) */}
+              {/* Profile Avatar */}
               <div className="relative">
                 <button
                   type="button"

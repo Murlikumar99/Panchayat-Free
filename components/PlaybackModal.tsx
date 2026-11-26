@@ -336,14 +336,39 @@ export function PlaybackModal({
     return () => window.removeEventListener('keydown', handleKey);
   });
 
-  // Fullscreen state listener
+  // Fullscreen state listener (standard + WebKit / iOS Safari)
   useEffect(() => {
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const active = Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+      setIsFullscreen(active);
+      if (!active) {
+        try {
+          const orientation = screen.orientation as ScreenOrientation & {
+            unlock?: () => void;
+          };
+          orientation?.unlock?.();
+        } catch {
+          // Orientation unlock may not be supported
+        }
+      }
     };
+    const onIosBegin = () => setIsFullscreen(true);
+    const onIosEnd = () => setIsFullscreen(false);
+
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    const videoEl = videoRef.current;
+    videoEl?.addEventListener('webkitbeginfullscreen', onIosBegin);
+    videoEl?.addEventListener('webkitendfullscreen', onIosEnd);
+
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+      videoEl?.removeEventListener('webkitbeginfullscreen', onIosBegin);
+      videoEl?.removeEventListener('webkitendfullscreen', onIosEnd);
+    };
+  }, [isNativeVideo]);
 
   const revealControls = () => {
     setShowControls(true);
@@ -358,15 +383,67 @@ export function PlaybackModal({
   };
 
   const toggleFullscreen = async () => {
-    if (!stageRef.current) return;
+    const stageEl = stageRef.current as (HTMLDivElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    }) | null;
+    const videoEl = videoRef.current as (HTMLVideoElement & {
+      webkitEnterFullscreen?: () => void;
+      webkitExitFullscreen?: () => void;
+      webkitDisplayingFullscreen?: boolean;
+    }) | null;
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+
     try {
-      if (!document.fullscreenElement) {
-        await stageRef.current.requestFullscreen();
+      const currentlyFullscreen = Boolean(
+        document.fullscreenElement ||
+          doc.webkitFullscreenElement ||
+          videoEl?.webkitDisplayingFullscreen
+      );
+
+      if (!currentlyFullscreen) {
+        if (stageEl?.requestFullscreen) {
+          await stageEl.requestFullscreen();
+        } else if (stageEl?.webkitRequestFullscreen) {
+          await stageEl.webkitRequestFullscreen();
+        } else if (videoEl?.webkitEnterFullscreen) {
+          videoEl.webkitEnterFullscreen();
+          return;
+        }
+        try {
+          const orientation = screen.orientation as ScreenOrientation & {
+            lock?: (orientation: string) => Promise<void>;
+          };
+          await orientation?.lock?.('landscape');
+        } catch {
+          // Orientation lock is optional and only supported on some mobile browsers
+        }
       } else {
-        await document.exitFullscreen();
+        if (document.exitFullscreen && document.fullscreenElement) {
+          await document.exitFullscreen();
+        } else if (doc.webkitExitFullscreen && doc.webkitFullscreenElement) {
+          await doc.webkitExitFullscreen();
+        } else if (videoEl?.webkitExitFullscreen && videoEl.webkitDisplayingFullscreen) {
+          videoEl.webkitExitFullscreen();
+        }
+        try {
+          const orientation = screen.orientation as ScreenOrientation & {
+            unlock?: () => void;
+          };
+          orientation?.unlock?.();
+        } catch {
+          // Ignore unlock errors
+        }
       }
     } catch {
-      // Fullscreen may be restricted inside nested iframes
+      // Fallback to native iOS video fullscreen if container fullscreen is restricted
+      try {
+        videoEl?.webkitEnterFullscreen?.();
+      } catch {
+        // Fullscreen may be restricted inside nested iframes
+      }
     }
   };
 
@@ -401,10 +478,10 @@ export function PlaybackModal({
       transition={{ duration: 0.16 }}
       role={standalone ? undefined : 'dialog'}
       aria-modal={standalone ? undefined : true}
-      aria-label={`Panchayat — ${episodeLabel}`}
+      aria-label={`Panchayat - ${episodeLabel}`}
       className="fixed inset-0 z-50 flex flex-col bg-[#00050d] text-white"
     >
-      {/* Top Prime Video Player Navigation Header (Exact Match to Screenshot) */}
+      {/* Top Prime Video Player Navigation Header */}
       <header className="relative z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/8 bg-[#05080f] px-4 sm:h-16 sm:px-7">
         <div className="flex items-center gap-7">
           {/* "amazon prime" Brand Lockup */}
@@ -563,7 +640,7 @@ export function PlaybackModal({
         {isEmbedVideo && parsedSource.embedUrl ? (
           <iframe
             src={parsedSource.embedUrl}
-            title={`Panchayat — ${episodeLabel}`}
+            title={`Panchayat - ${episodeLabel}`}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
@@ -626,7 +703,7 @@ export function PlaybackModal({
           >
             <Image
               src={isTrailer ? SHOW_HERO_IMAGE : (episode?.thumbnail ?? SHOW_HERO_IMAGE)}
-              alt={`Panchayat — ${episodeLabel}`}
+              alt={`Panchayat - ${episodeLabel}`}
               fill
               priority
               sizes="100vw"
@@ -709,26 +786,35 @@ export function PlaybackModal({
           </>
         )}
 
-        {/* LAYER 2: Top-Left Back + Title & Top-Right Action Icons (Exact Match to Screenshot) */}
+        {/* Click-away backdrop for Settings / Subtitles / Cast popovers */}
+        {(openPanel === 'settings' || openPanel === 'subtitles' || openPanel === 'cast') && (
+          <div
+            aria-hidden="true"
+            onClick={() => setOpenPanel(null)}
+            className="absolute inset-0 z-20 bg-black/25"
+          />
+        )}
+
+        {/* LAYER 2: Top-Left Back + Title & Top-Right Action Icons */}
         <div
-          className={`absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-4 px-4 pt-4 sm:px-7 sm:pt-6 transition-opacity duration-200 ${
+          className={`absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 px-3 pt-3 transition-opacity duration-200 sm:gap-4 sm:px-7 sm:pt-6 ${
             showControls || !isPlaying || openPanel || isEmbedVideo
               ? 'opacity-100'
               : 'pointer-events-none opacity-0'
           }`}
         >
-          {/* Top-Left: Back Arrow + Panchayat + S5 E1 · Nayi Shuruaat */}
-          <div className="flex items-start gap-3 sm:gap-4">
+          {/* Top-Left: Back Arrow + Panchayat + Episode Subtitle */}
+          <div className="flex min-w-0 flex-1 items-start gap-2 sm:gap-4">
             <button
               type="button"
               onClick={onClose}
               aria-label="Back to Panchayat details"
               className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
             >
-              <ArrowLeft className="h-6 w-6" strokeWidth={2.2} />
+              <ArrowLeft className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={2.2} />
             </button>
-            <div className="min-w-0 drop-shadow-[0_1px_8px_rgba(0,0,0,0.75)]">
-              <h1 className="font-display text-lg font-bold leading-tight tracking-tight text-white sm:text-2xl">
+            <div className="min-w-0 flex-1 drop-shadow-[0_1px_8px_rgba(0,0,0,0.75)]">
+              <h1 className="truncate font-display text-base font-bold leading-tight tracking-tight text-white sm:text-2xl">
                 Panchayat
               </h1>
               <p className="mt-0.5 truncate text-xs font-medium text-[#e6edf5] sm:text-[15px]">
@@ -737,8 +823,8 @@ export function PlaybackModal({
             </div>
           </div>
 
-          {/* Top-Right: Subtitles, Settings (URL Loader), Cast, Fullscreen */}
-          <div className="relative flex items-center gap-1.5 sm:gap-3">
+          {/* Top-Right: Subtitles, Settings, Cast, Fullscreen */}
+          <div className="relative flex shrink-0 items-center gap-0.5 sm:gap-3">
             {/* Subtitles / CC */}
             <button
               type="button"
@@ -746,13 +832,13 @@ export function PlaybackModal({
                 setOpenPanel((prev) => (prev === 'subtitles' ? null : 'subtitles'))
               }
               aria-label="Subtitles and Audio"
-              className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
+              className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors sm:h-10 sm:w-10 ${
                 openPanel === 'subtitles'
                   ? 'bg-white/20 text-[#1a98ff]'
                   : 'text-white hover:bg-white/15'
               }`}
             >
-              <PrimeVectorIcon iconId="subtitles-box" size={23} />
+              <PrimeVectorIcon iconId="subtitles-box" size={21} />
             </button>
 
             {/* Settings Button */}
@@ -763,13 +849,13 @@ export function PlaybackModal({
                 setOpenPanel((prev) => (prev === 'settings' ? null : 'settings'));
               }}
               aria-label="Playback settings"
-              className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
+              className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors sm:h-10 sm:w-10 ${
                 openPanel === 'settings'
                   ? 'bg-white/20 text-white'
                   : 'text-white hover:bg-white/15'
               }`}
             >
-              <Settings className="h-[22px] w-[22px]" strokeWidth={2} />
+              <Settings className="h-5 w-5 sm:h-[22px] sm:w-[22px]" strokeWidth={2} />
             </button>
 
             {/* Cast / External Open */}
@@ -777,13 +863,13 @@ export function PlaybackModal({
               type="button"
               onClick={() => setOpenPanel((prev) => (prev === 'cast' ? null : 'cast'))}
               aria-label="Cast or open video in new tab"
-              className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
+              className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors sm:h-10 sm:w-10 ${
                 openPanel === 'cast'
                   ? 'bg-white/20 text-[#1a98ff]'
                   : 'text-white hover:bg-white/15'
               }`}
             >
-              <Cast className="h-[22px] w-[22px]" strokeWidth={2} />
+              <Cast className="h-5 w-5 sm:h-[22px] sm:w-[22px]" strokeWidth={2} />
             </button>
 
             {/* Fullscreen Toggle */}
@@ -791,18 +877,18 @@ export function PlaybackModal({
               type="button"
               onClick={toggleFullscreen}
               aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 sm:h-10 sm:w-10"
             >
               {isFullscreen ? (
-                <Minimize2 className="h-[21px] w-[21px]" strokeWidth={2} />
+                <Minimize2 className="h-5 w-5 sm:h-[21px] sm:w-[21px]" strokeWidth={2} />
               ) : (
-                <Maximize2 className="h-[21px] w-[21px]" strokeWidth={2} />
+                <Maximize2 className="h-5 w-5 sm:h-[21px] sm:w-[21px]" strokeWidth={2} />
               )}
             </button>
 
             {/* Subtitles Quick Popover */}
             {openPanel === 'subtitles' && (
-              <div className="absolute right-0 top-12 z-30 w-56 rounded-2xl border border-white/12 bg-[#13171d]/96 p-2 shadow-2xl backdrop-blur-xl">
+              <div className="absolute right-0 top-11 z-40 max-h-[calc(100dvh-5.5rem)] w-56 overflow-y-auto overscroll-contain rounded-2xl border border-white/12 bg-[#13171d]/96 p-2 shadow-2xl backdrop-blur-xl sm:top-12">
                 <p className="px-3 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-[#9aa5b1]">
                   Subtitles (CC)
                 </p>
@@ -825,33 +911,27 @@ export function PlaybackModal({
               </div>
             )}
 
-            {/* Settings Popover (Exact Match to Screenshot_2026_1126_165057.png) */}
+            {/* Settings Popover */}
             {openPanel === 'settings' && (
-              <div className="absolute right-0 top-[54px] z-30 w-[332px] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-white/12 bg-[#13171d]/96 shadow-[0_20px_50px_rgba(0,0,0,0.85)] backdrop-blur-xl">
-                {/* Pointer Caret aligned under Settings Gear button */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -top-2 right-[104px] h-4 w-4 rotate-45 border-l border-t border-white/12 bg-[#13171d]"
-                />
-
+              <div className="absolute right-0 top-11 z-40 max-h-[calc(100dvh-5.5rem)] w-[308px] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-white/12 bg-[#13171d]/96 shadow-[0_20px_50px_rgba(0,0,0,0.85)] backdrop-blur-xl sm:top-[54px] sm:w-[332px]">
                 {settingsView === 'main' && (
-                  <div className="divide-y divide-white/10 px-4 py-1.5">
+                  <div className="divide-y divide-white/10 px-4 py-1">
                     {/* Row 1: Video Quality */}
                     <button
                       type="button"
                       onClick={() => setSettingsView('quality')}
-                      className="flex w-full items-center justify-between py-3.5 text-left transition-colors hover:text-white"
+                      className="flex w-full items-center justify-between py-2.5 text-left transition-colors hover:text-white sm:py-3.5"
                     >
-                      <div className="flex items-center gap-3.5">
+                      <div className="flex items-center gap-3">
                         <span className="inline-flex h-5 items-center justify-center rounded-[4px] border-[1.7px] border-[#d5dde6] px-1.5 text-[10px] font-extrabold leading-none tracking-tight text-[#e6edf5]">
                           HD
                         </span>
-                        <span className="text-[15px] font-medium text-[#f2f5f9]">
+                        <span className="text-[14px] font-medium text-[#f2f5f9] sm:text-[15px]">
                           Video Quality
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 text-[#cfd8e3]">
-                        <span className="text-[14px]">{qualityLabel}</span>
+                      <div className="flex items-center gap-1.5 text-[#cfd8e3]">
+                        <span className="text-[13px] sm:text-[14px]">{qualityLabel}</span>
                         <ChevronRight className="h-4 w-4 text-[#9aa5b1]" strokeWidth={2.2} />
                       </div>
                     </button>
@@ -860,16 +940,16 @@ export function PlaybackModal({
                     <button
                       type="button"
                       onClick={() => setSettingsView('speed')}
-                      className="flex w-full items-center justify-between py-3.5 text-left transition-colors hover:text-white"
+                      className="flex w-full items-center justify-between py-2.5 text-left transition-colors hover:text-white sm:py-3.5"
                     >
-                      <div className="flex items-center gap-3.5">
+                      <div className="flex items-center gap-3">
                         <Gauge className="h-5 w-5 text-[#d5dde6]" strokeWidth={1.9} />
-                        <span className="text-[15px] font-medium text-[#f2f5f9]">
+                        <span className="text-[14px] font-medium text-[#f2f5f9] sm:text-[15px]">
                           Playback Speed
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 text-[#cfd8e3]">
-                        <span className="text-[14px] tabular-nums">
+                      <div className="flex items-center gap-1.5 text-[#cfd8e3]">
+                        <span className="text-[13px] tabular-nums sm:text-[14px]">
                           {speed.toFixed(speed % 1 === 0 ? 1 : 2)}x
                         </span>
                         <ChevronRight className="h-4 w-4 text-[#9aa5b1]" strokeWidth={2.2} />
@@ -880,16 +960,16 @@ export function PlaybackModal({
                     <button
                       type="button"
                       onClick={() => setSettingsView('subtitles')}
-                      className="flex w-full items-center justify-between py-3.5 text-left transition-colors hover:text-white"
+                      className="flex w-full items-center justify-between py-2.5 text-left transition-colors hover:text-white sm:py-3.5"
                     >
-                      <div className="flex items-center gap-3.5">
+                      <div className="flex items-center gap-3">
                         <MessageSquareText className="h-5 w-5 text-[#d5dde6]" strokeWidth={1.9} />
-                        <span className="text-[15px] font-medium text-[#f2f5f9]">
+                        <span className="text-[14px] font-medium text-[#f2f5f9] sm:text-[15px]">
                           Subtitles (CC)
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 text-[#cfd8e3]">
-                        <span className="text-[14px]">{subtitle}</span>
+                      <div className="flex items-center gap-1.5 text-[#cfd8e3]">
+                        <span className="text-[13px] sm:text-[14px]">{subtitle}</span>
                         <ChevronRight className="h-4 w-4 text-[#9aa5b1]" strokeWidth={2.2} />
                       </div>
                     </button>
@@ -898,16 +978,16 @@ export function PlaybackModal({
                     <button
                       type="button"
                       onClick={() => setSettingsView('audio')}
-                      className="flex w-full items-center justify-between py-3.5 text-left transition-colors hover:text-white"
+                      className="flex w-full items-center justify-between py-2.5 text-left transition-colors hover:text-white sm:py-3.5"
                     >
-                      <div className="flex items-center gap-3.5">
+                      <div className="flex items-center gap-3">
                         <AudioLines className="h-5 w-5 text-[#d5dde6]" strokeWidth={1.9} />
-                        <span className="text-[15px] font-medium text-[#f2f5f9]">
+                        <span className="text-[14px] font-medium text-[#f2f5f9] sm:text-[15px]">
                           Audio
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 text-[#cfd8e3]">
-                        <span className="max-w-[140px] truncate text-[14px]">
+                      <div className="flex items-center gap-1.5 text-[#cfd8e3]">
+                        <span className="max-w-[130px] truncate text-[13px] sm:max-w-[140px] sm:text-[14px]">
                           {audioTrack}
                         </span>
                         <ChevronRight className="h-4 w-4 text-[#9aa5b1]" strokeWidth={2.2} />
@@ -915,12 +995,12 @@ export function PlaybackModal({
                     </button>
 
                     {/* Row 5: Auto Play Next Episode */}
-                    <div className="flex items-center justify-between py-3.5">
+                    <div className="flex items-center justify-between py-2.5 sm:py-3.5">
                       <div className="pr-3">
-                        <p className="text-[15px] font-medium text-[#f2f5f9]">
+                        <p className="text-[14px] font-medium text-[#f2f5f9] sm:text-[15px]">
                           Auto Play Next Episode
                         </p>
-                        <p className="mt-0.5 text-[12.5px] text-[#9aa5b1]">
+                        <p className="mt-0.5 text-[12px] text-[#9aa5b1] sm:text-[12.5px]">
                           Automatically play the next episode
                         </p>
                       </div>
@@ -1078,7 +1158,7 @@ export function PlaybackModal({
 
             {/* Cast / Open Player in New Tab Popover */}
             {openPanel === 'cast' && (
-              <div className="absolute right-0 top-12 z-30 w-64 rounded-xl border border-white/15 bg-[#0f1722]/96 p-3 shadow-2xl backdrop-blur-md">
+              <div className="absolute right-0 top-11 z-40 max-h-[calc(100dvh-5.5rem)] w-64 overflow-y-auto overscroll-contain rounded-xl border border-white/15 bg-[#0f1722]/96 p-3 shadow-2xl backdrop-blur-md sm:top-12">
                 <p className="px-1 pb-2 text-xs font-bold text-white">External Playback</p>
                 <div className="space-y-1.5">
                   {parsedSource.safeUrl && (
@@ -1137,7 +1217,9 @@ export function PlaybackModal({
         {!isEmbedVideo && (
           <div
             className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-10 transition-opacity duration-200 sm:gap-16 ${
-              !isBuffering && (showControls || !isPlaying) ? 'opacity-100' : 'opacity-0'
+              !isBuffering && !openPanel && (showControls || !isPlaying)
+                ? 'opacity-100'
+                : 'opacity-0'
             }`}
           >
             {/* Rewind 10s */}
@@ -1156,7 +1238,7 @@ export function PlaybackModal({
               </span>
             </button>
 
-            {/* Large Translucent Circular Pause / Play Button (Exact Match to Screenshot) */}
+            {/* Large Translucent Circular Pause / Play Button */}
             <button
               type="button"
               onClick={(e) => {
@@ -1202,13 +1284,15 @@ export function PlaybackModal({
           </div>
         )}
 
-        {/* LAYER 4: Bottom Scrubber & Transport Footer (Exact Match to Screenshot) */}
+        {/* LAYER 4: Bottom Scrubber & Transport Footer */}
         {!isEmbedVideo && (
           <div
-            className={`absolute inset-x-0 bottom-0 z-20 px-4 pb-4 pt-6 transition-opacity duration-200 sm:px-8 sm:pb-6 ${
-              showControls || !isPlaying || openPanel
-                ? 'opacity-100'
-                : 'pointer-events-none opacity-0'
+            className={`absolute inset-x-0 bottom-0 z-10 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6 transition-opacity duration-200 sm:px-8 sm:pb-6 ${
+              openPanel && openPanel !== 'url'
+                ? 'pointer-events-none opacity-0'
+                : showControls || !isPlaying
+                  ? 'opacity-100'
+                  : 'pointer-events-none opacity-0'
             }`}
           >
             {/* Full-Width Prime Blue Scrubber Track + Buffer Bar + Glowing Circular Thumb */}
@@ -1242,26 +1326,11 @@ export function PlaybackModal({
 
             {/* Bottom Timestamp (Left) + Speed / HD / Volume (Right) */}
             <div className="mt-2.5 flex items-center justify-between gap-3">
-              {/* Left: 12:34 / 38:21 + Clickable External Video URL Link */}
+              {/* Left: Elapsed / Total Timestamp */}
               <div className="flex min-w-0 items-center gap-3">
                 <span className="whitespace-nowrap font-sans text-sm font-medium text-white tabular-nums sm:text-[15px]">
                   {formatTime(currentTime)} / {formatTime(duration)}
                 </span>
-
-                {parsedSource.safeUrl && (
-                  <a
-                    href={parsedSource.safeUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={parsedSource.safeUrl}
-                    className="hidden max-w-[260px] items-center gap-1.5 truncate rounded border border-white/25 bg-black/45 px-2 py-0.5 text-[11px] font-medium text-[#dce8f5] transition-colors hover:border-[#2294ff] hover:text-white sm:inline-flex"
-                  >
-                    <ExternalLink className="h-3 w-3 shrink-0 text-[#2294ff]" strokeWidth={2.2} />
-                    <span className="truncate">
-                      {parsedSource.fileName ?? 'Open video URL'}
-                    </span>
-                  </a>
-                )}
               </div>
 
               {/* Right: [1.0x]  [HD]  [Volume] */}

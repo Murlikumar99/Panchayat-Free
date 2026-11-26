@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   X,
   Copy,
   Check,
+  Clock,
   Smartphone,
   ShieldCheck,
   ChevronUp,
@@ -29,7 +30,7 @@ export function PrimeDetailApp() {
   const [activeNav, setActiveNav] = useState('tv');
   const [selectedSeasonNumber, setSelectedSeasonNumber] = useState(5);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeProfile, setActiveProfile] = useState('Murli Kumar');
+  const [activeProfile, setActiveProfile] = useState('Viewer');
 
   const [inWatchlist, setInWatchlist] = useState(false);
   const [reaction, setReaction] = useState<'like' | 'dislike' | null>(null);
@@ -40,7 +41,7 @@ export function PrimeDetailApp() {
   const [playingTrailerItem, setPlayingTrailerItem] = useState<TrailerItem | null>(null);
 
   const [shareOpen, setShareOpen] = useState(false);
-  const [shareLabel, setShareLabel] = useState('Panchayat — Season 5');
+  const [shareLabel, setShareLabel] = useState('Panchayat - Season 5');
   const [shareCopied, setShareCopied] = useState(false);
   const [infoModal, setInfoModal] = useState<'prime' | 'app' | 'help' | 'terms' | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -48,7 +49,12 @@ export function PrimeDetailApp() {
   const [iconStudioOpen, setIconStudioOpen] = useState(false);
   const [previewRelated, setPreviewRelated] = useState<RelatedTitle | null>(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    id: number;
+    message: string;
+    variant: 'default' | 'coming-soon';
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const currentSeason =
     SEASONS_DATA.find((s) => s.seasonNumber === selectedSeasonNumber) ??
@@ -62,14 +68,33 @@ export function PrimeDetailApp() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const showToast = (message: string) => {
-    setToastMessage(message);
-    window.setTimeout(() => {
-      setToastMessage((prev) => (prev === message ? null : prev));
-    }, 2400);
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = (
+    message: string,
+    variant: 'default' | 'coming-soon' = 'default'
+  ) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    const id = Date.now();
+    setToast({ id, message, variant });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast((prev) => (prev?.id === id ? null : prev));
+    }, variant === 'coming-soon' ? 3000 : 2400);
   };
 
   const handlePlayEpisode = (episode: EpisodeItem) => {
+    if (episode.season === 5) {
+      showToast('Coming Soon - Season 5 releases December 3, 2026', 'coming-soon');
+      return;
+    }
     setPlayingTrailerItem(null);
     setPlayingEpisode(episode);
     setWatchedEpisodeIds((prev) =>
@@ -102,13 +127,17 @@ export function PrimeDetailApp() {
   const handleToggleReaction = (value: 'like' | 'dislike') => {
     setReaction((prev) => {
       const next = prev === value ? null : value;
-      if (next === 'like') showToast('Saved — we will recommend similar titles');
-      if (next === 'dislike') showToast('Noted — we will tune your recommendations');
+      if (next === 'like') showToast('Saved - we will recommend similar titles');
+      if (next === 'dislike') showToast('Noted - we will tune your recommendations');
       return next;
     });
   };
 
   const handleToggleDownload = (episodeId: string) => {
+    if (episodeId.startsWith('s5-')) {
+      showToast('Coming Soon - Season 5 releases December 3, 2026', 'coming-soon');
+      return;
+    }
     setDownloadedEpisodeIds((prev) => {
       const exists = prev.includes(episodeId);
       showToast(exists ? 'Removed offline download' : 'Episode queued for download');
@@ -175,7 +204,7 @@ export function PrimeDetailApp() {
           onPlayEpisode={handlePlayEpisode}
           onPlayTrailer={handlePlayTrailer}
           onOpenShare={() => {
-            setShareLabel(`Panchayat — Season ${currentSeason.seasonNumber}`);
+            setShareLabel(`Panchayat - Season ${currentSeason.seasonNumber}`);
             setShareOpen(true);
           }}
           onJumpToCast={handleJumpToCast}
@@ -200,7 +229,7 @@ export function PrimeDetailApp() {
         />
       </main>
 
-      {/* Centered Prime Video Footer (Exact Screenshots 7 & 8) */}
+      {/* Centered Prime Video Footer */}
       <footer className="mt-10 px-4 pb-12 pt-6 text-center">
         <div className="mx-auto flex max-w-xl flex-col items-center">
           <div className="flex flex-col items-center">
@@ -245,7 +274,7 @@ export function PrimeDetailApp() {
         </div>
       </footer>
 
-      {/* Floating Scroll-to-Top Circular Button (Screenshots 1, 2, 7, 8) */}
+      {/* Floating Scroll-to-Top Circular Button */}
       <AnimatePresence>
         {showBackToTop && (
           <motion.button
@@ -472,7 +501,7 @@ export function PrimeDetailApp() {
                       {infoModal === 'terms' && 'Terms of Use & Privacy'}
                     </h3>
                     <p className="text-xs text-[#9aa5b1]">
-                      Panchayat — Season 5 (New season December 3)
+                      Panchayat - Season 5 (New season December 3)
                     </p>
                   </div>
                 </div>
@@ -606,17 +635,25 @@ export function PrimeDetailApp() {
 
       {/* Non-intrusive Toast Notification */}
       <AnimatePresence>
-        {toastMessage && (
+        {toast && (
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 12 }}
-            transition={{ duration: 0.16 }}
+            key={toast.id}
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ duration: 0.18 }}
             role="status"
             aria-live="polite"
-            className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-xl border border-white/15 bg-[#17202b] px-4 py-2.5 text-xs font-medium text-white shadow-2xl"
+            className={`fixed bottom-5 left-1/2 z-[100] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2.5 rounded-xl px-4 py-3 text-xs font-semibold shadow-2xl sm:text-sm ${
+              toast.variant === 'coming-soon'
+                ? 'border border-[#2de08d]/45 bg-[#0f1d19]/95 text-white shadow-[0_12px_36px_rgba(0,0,0,0.75)] backdrop-blur-md'
+                : 'border border-white/15 bg-[#17202b] text-white'
+            }`}
           >
-            {toastMessage}
+            {toast.variant === 'coming-soon' && (
+              <Clock className="h-4 w-4 shrink-0 text-[#2de08d]" strokeWidth={2.2} />
+            )}
+            <span className="leading-snug">{toast.message}</span>
           </motion.div>
         )}
       </AnimatePresence>

@@ -236,8 +236,8 @@ export function parseVideoUrl(input: string): ParsedVideoSource {
       rawUrl: input,
       safeUrl,
       kind: 'direct',
-      providerLabel: '1080p Direct Video Stream',
-      fileName: fileName ?? '1080p Stream',
+      providerLabel: 'Direct Video Stream',
+      fileName,
       isDownloadAttachment: false,
     };
   }
