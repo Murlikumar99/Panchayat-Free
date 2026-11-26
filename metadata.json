@@ -2,5 +2,5 @@
   "name": "Prime Video - Panchayat Season 5 & SVG Icon Studio",
   "description": "Production-grade Prime Video detail interface for Panchayat Season 5 with the complete extracted SVG icon library and interactive vector inspector.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [""]
 }

@@ -27,6 +27,7 @@ import {
   AudioLines,
   ChevronRight,
   ChevronLeft,
+  FastForward,
 } from 'lucide-react';
 import {
   DEFAULT_VIDEO_URL,
@@ -115,11 +116,16 @@ export function PlaybackModal({
   const [showControls, setShowControls] = useState(true);
   const [isBuffering, setIsBuffering] = useState(true);
   const [bufferedPct, setBufferedPct] = useState(0);
+  const [isHolding2x, setIsHolding2x] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hideTimerRef = useRef<number | null>(null);
   const bufferTimerRef = useRef<number | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const didHold2xRef = useRef(false);
+
+  const effectiveSpeed = isHolding2x ? 2 : speed;
 
   const parsedSource = useMemo(() => parseVideoUrl(activeUrl), [activeUrl]);
   const isNativeVideo =
@@ -204,14 +210,14 @@ export function PlaybackModal({
     };
   }, [parsedSource.kind, parsedSource.safeUrl, mediaLoadError]);
 
-  // Sync HTML5 video volume, mute, and playback rate
+  // Sync HTML5 video volume, mute, and playback rate (including hold-to-2x)
   useEffect(() => {
     const videoEl = videoRef.current;
     if (!videoEl || !isNativeVideo) return;
     videoEl.volume = volume;
     videoEl.muted = muted;
-    videoEl.playbackRate = speed;
-  }, [volume, muted, speed, isNativeVideo]);
+    videoEl.playbackRate = effectiveSpeed;
+  }, [volume, muted, effectiveSpeed, isNativeVideo]);
 
   // Initial & preview/embed loading transition so the Prime Video loader appears cleanly
   useEffect(() => {
@@ -242,13 +248,13 @@ export function PlaybackModal({
     if (isNativeVideo || isEmbedVideo || !isPlaying || isBuffering) return;
     const interval = window.setInterval(() => {
       setCurrentTime((prev) => {
-        if (prev + speed >= duration) {
+        if (prev + effectiveSpeed >= duration) {
           if (autoPlayNext && nextEpisode && onSelectEpisode) {
             onSelectEpisode(nextEpisode);
           }
           return 0;
         }
-        return prev + speed;
+        return prev + effectiveSpeed;
       });
     }, 1000);
     return () => window.clearInterval(interval);
@@ -257,7 +263,7 @@ export function PlaybackModal({
     isEmbedVideo,
     isPlaying,
     isBuffering,
-    speed,
+    effectiveSpeed,
     duration,
     autoPlayNext,
     nextEpisode,
@@ -288,6 +294,71 @@ export function PlaybackModal({
     }
     setIsPlaying((prev) => !prev);
   };
+
+  const startHold2x = (e: React.PointerEvent<HTMLElement>) => {
+    if (isEmbedVideo || openPanel) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, a, input, [role="switch"]')) return;
+
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+    }
+    didHold2xRef.current = false;
+    holdTimerRef.current = window.setTimeout(() => {
+      didHold2xRef.current = true;
+      setIsHolding2x(true);
+      if (isNativeVideo && videoRef.current) {
+        videoRef.current.playbackRate = 2;
+        if (videoRef.current.paused) {
+          videoRef.current.play().catch(() => {});
+        }
+      }
+      setIsPlaying(true);
+    }, 280);
+  };
+
+  const endHold2x = () => {
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    setIsHolding2x((prev) => {
+      if (prev && isNativeVideo && videoRef.current) {
+        videoRef.current.playbackRate = speed;
+      }
+      return false;
+    });
+  };
+
+  const handleVideoSurfaceClick = () => {
+    if (didHold2xRef.current) {
+      didHold2xRef.current = false;
+      return;
+    }
+    togglePlayPause();
+  };
+
+  useEffect(() => {
+    const onGlobalRelease = () => {
+      if (holdTimerRef.current) {
+        window.clearTimeout(holdTimerRef.current);
+        holdTimerRef.current = null;
+      }
+      setIsHolding2x(false);
+    };
+    window.addEventListener('pointerup', onGlobalRelease);
+    window.addEventListener('pointercancel', onGlobalRelease);
+    window.addEventListener('touchend', onGlobalRelease);
+    return () => {
+      window.removeEventListener('pointerup', onGlobalRelease);
+      window.removeEventListener('pointercancel', onGlobalRelease);
+      window.removeEventListener('touchend', onGlobalRelease);
+      if (holdTimerRef.current) {
+        window.clearTimeout(holdTimerRef.current);
+      }
+    };
+  }, []);
 
   const seekTo = (nextTime: number) => {
     const clamped = Math.max(0, Math.min(duration, nextTime));
@@ -634,6 +705,13 @@ export function PlaybackModal({
         ref={stageRef}
         onMouseMove={revealControls}
         onTouchStart={revealControls}
+        onPointerDown={startHold2x}
+        onPointerUp={endHold2x}
+        onPointerCancel={endHold2x}
+        onPointerLeave={endHold2x}
+        onContextMenu={(e) => {
+          if (!isEmbedVideo) e.preventDefault();
+        }}
         className="relative flex-1 overflow-hidden bg-black select-none"
       >
         {/* LAYER 1: Real Video / Embed / Poster Frame */}
@@ -651,7 +729,7 @@ export function PlaybackModal({
           <video
             ref={videoRef}
             playsInline
-            onClick={togglePlayPause}
+            onClick={handleVideoSurfaceClick}
             onLoadStart={() => setIsBuffering(true)}
             onWaiting={() => setIsBuffering(true)}
             onStalled={() => setIsBuffering(true)}
@@ -698,7 +776,7 @@ export function PlaybackModal({
           />
         ) : (
           <div
-            onClick={togglePlayPause}
+            onClick={handleVideoSurfaceClick}
             className="relative h-full w-full cursor-pointer"
           >
             <Image
@@ -1213,11 +1291,30 @@ export function PlaybackModal({
           )}
         </AnimatePresence>
 
+        {/* Hold-to-2x Fast Forward Indicator Pill */}
+        <AnimatePresence>
+          {isHolding2x && !isEmbedVideo && (
+            <motion.div
+              key="hold-2x-pill"
+              initial={{ opacity: 0, y: -8, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.94 }}
+              transition={{ duration: 0.14 }}
+              role="status"
+              aria-live="polite"
+              className="pointer-events-none absolute left-1/2 top-14 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/20 bg-black/75 px-3.5 py-1.5 text-xs font-bold tracking-wide text-white shadow-xl backdrop-blur-md sm:top-16 sm:text-sm"
+            >
+              <span className="tabular-nums">2x</span>
+              <FastForward className="h-3.5 w-3.5 fill-current text-[#2294ff] sm:h-4 sm:w-4" strokeWidth={2.2} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* LAYER 3B: Center Transport Controls (-10s | Translucent Circle Pause/Play | +10s) */}
         {!isEmbedVideo && (
           <div
             className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-10 transition-opacity duration-200 sm:gap-16 ${
-              !isBuffering && !openPanel && (showControls || !isPlaying)
+              !isBuffering && !openPanel && !isHolding2x && (showControls || !isPlaying)
                 ? 'opacity-100'
                 : 'opacity-0'
             }`}
@@ -1343,10 +1440,14 @@ export function PlaybackModal({
                     );
                     setSpeed(SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length]);
                   }}
-                  aria-label={`Playback speed ${speed}x`}
-                  className="rounded border border-white/65 px-2.5 py-0.5 font-sans text-xs font-semibold text-white tabular-nums transition-colors hover:border-white hover:bg-white/12 sm:text-[13px]"
+                  aria-label={`Playback speed ${effectiveSpeed}x`}
+                  className={`rounded border px-2.5 py-0.5 font-sans text-xs font-semibold tabular-nums transition-colors sm:text-[13px] ${
+                    isHolding2x
+                      ? 'border-[#2294ff] bg-[#2294ff]/20 text-[#66b8ff]'
+                      : 'border-white/65 text-white hover:border-white hover:bg-white/12'
+                  }`}
                 >
-                  {speed.toFixed(speed % 1 === 0 ? 1 : 2)}x
+                  {effectiveSpeed.toFixed(effectiveSpeed % 1 === 0 ? 1 : 2)}x
                 </button>
 
                 <button
