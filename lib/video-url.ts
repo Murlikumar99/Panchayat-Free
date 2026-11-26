@@ -226,6 +226,22 @@ export function parseVideoUrl(input: string): ParsedVideoSource {
     };
   }
 
+  // Recognize direct file-stream endpoints (e.g., filestreamiibot /dl/ streams)
+  if (
+    parsed.hostname.includes('filestreamiibot') ||
+    parsed.hostname.includes('filetolink') ||
+    parsed.pathname.startsWith('/dl/')
+  ) {
+    return {
+      rawUrl: input,
+      safeUrl,
+      kind: 'direct',
+      providerLabel: '1080p Direct Video Stream',
+      fileName: fileName ?? '1080p Stream',
+      isDownloadAttachment: false,
+    };
+  }
+
   // Attempt direct HTML5 playback for generic presigned cloud video links (R2/S3/CDN)
   return {
     rawUrl: input,

@@ -464,16 +464,19 @@ export function PlaybackModal({
             <Search className="h-5 w-5" strokeWidth={2} />
           </button>
 
-          {parsedSource.safeUrl && (
+          {(episode?.downloadUrl || parsedSource.safeUrl) && (
             <a
-              href={parsedSource.safeUrl}
+              href={episode?.downloadUrl || parsedSource.safeUrl!}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Open video URL in new tab"
+              download
+              aria-label="Download episode video"
               title={
-                parsedSource.fileName
-                  ? `Open ${parsedSource.fileName} in new tab`
-                  : 'Open video URL in new tab'
+                episode?.fileSize
+                  ? `Download 1080p (${episode.fileSize})`
+                  : parsedSource.fileName
+                    ? `Download ${parsedSource.fileName}`
+                    : 'Download video'
               }
               className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 hover:text-[#66b8ff]"
             >
@@ -636,6 +639,30 @@ export function PlaybackModal({
                     : 'scale-100 brightness-100'
               }`}
             />
+            {mediaLoadError && (episode?.downloadUrl || parsedSource.safeUrl) && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute inset-x-4 bottom-24 z-30 mx-auto flex max-w-md flex-col items-center gap-2.5 rounded-2xl border border-white/15 bg-black/80 px-5 py-4 text-center backdrop-blur-md"
+              >
+                <p className="text-xs font-medium text-[#dce5ef] sm:text-sm">
+                  This browser could not decode the stream inline. You can play or download the 1080p file directly:
+                </p>
+                <a
+                  href={episode?.downloadUrl || parsedSource.safeUrl!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#1a98ff] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#0f84e5] sm:text-sm"
+                >
+                  <Download className="h-4 w-4" strokeWidth={2} />
+                  <span>
+                    {episode?.fileSize
+                      ? `Download 1080p (${episode.fileSize})`
+                      : 'Download / Open Video'}
+                  </span>
+                </a>
+              </div>
+            )}
           </div>
         )}
 
