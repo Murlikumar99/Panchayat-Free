@@ -29,6 +29,8 @@ export const SEO_KEYWORDS = [
   'Prime Video Panchayat',
 ];
 
+export const DEFAULT_SITE_URL = 'https://panchayat-free.vercel.app';
+
 export function getSiteUrl(): string {
   const candidates = [
     process.env.APP_URL,
@@ -36,7 +38,7 @@ export function getSiteUrl(): string {
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
       : undefined,
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
-    'http://localhost:3000',
+    DEFAULT_SITE_URL,
   ];
 
   for (const candidate of candidates) {
@@ -53,7 +55,7 @@ export function getSiteUrl(): string {
     }
   }
 
-  return 'http://localhost:3000';
+  return DEFAULT_SITE_URL;
 }
 
 export function formatIsoDuration(totalSeconds: number): string {

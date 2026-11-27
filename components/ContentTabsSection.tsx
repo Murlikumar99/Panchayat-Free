@@ -59,6 +59,7 @@ export function ContentTabsSection({
   const [activeTab, setActiveTab] = useState<DetailSectionTab>('episodes');
   const [openMenuEpisodeId, setOpenMenuEpisodeId] = useState<string | null>(null);
   const [expandedEpisodeIds, setExpandedEpisodeIds] = useState<string[]>([]);
+  const [savedProgressMap, setSavedProgressMap] = useState<Record<string, number>>({});
 
   // Expandable "More" states inside Details cards
   const [showFullSummary, setShowFullSummary] = useState(false);
@@ -66,6 +67,20 @@ export function ContentTabsSection({
   const [showFullSubtitles, setShowFullSubtitles] = useState(false);
   const [showAllProducers, setShowAllProducers] = useState(false);
   const [showAllCast, setShowAllCast] = useState(false);
+
+  // Sync saved playback progress from localStorage for watch progress indicators
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const raw = localStorage.getItem('panchayat_playback_progress_v1');
+        const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+        setSavedProgressMap(map);
+      } catch {
+        setSavedProgressMap({});
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [watchedEpisodeIds]);
 
   // Scroll-spy for Episodes / Related / Details sticky tabs
   useEffect(() => {
@@ -76,7 +91,7 @@ export function ContentTabsSection({
     ];
 
     const handleScroll = () => {
-      const offset = 150;
+      const offset = 135;
       let current: DetailSectionTab = 'episodes';
       for (const item of sections) {
         if (item.el) {
@@ -108,7 +123,7 @@ export function ContentTabsSection({
     setActiveTab(tabId);
     const el = document.getElementById(`section-${tabId}`);
     if (el) {
-      const y = el.getBoundingClientRect().top + window.scrollY - 116;
+      const y = el.getBoundingClientRect().top + window.scrollY - 108;
       window.scrollTo({ top: y, behavior: 'smooth' });
     }
   };
@@ -121,9 +136,9 @@ export function ContentTabsSection({
 
   return (
     <div className="w-full">
-      {/* Sticky Section Tabs Bar */}
-      <div className="sticky top-14 z-20 border-y border-white/8 bg-[#1e252e]/95 backdrop-blur-md lg:top-16">
-        <div className="mx-auto flex max-w-[1400px] items-center gap-7 px-4 sm:px-6 lg:px-10">
+      {/* Compact Sticky Section Tabs Bar (46px height, docked below responsive navbar) */}
+      <div className="sticky top-[var(--ott-nav-height)] z-20 border-y border-white/[0.08] bg-[#0b1017]/90 backdrop-blur-[16px]">
+        <div className="mx-auto flex h-[46px] max-w-[1920px] items-center gap-6 px-4 sm:px-6 lg:px-[clamp(24px,3vw,64px)]">
           {STICKY_TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -131,13 +146,13 @@ export function ContentTabsSection({
                 key={tab.id}
                 type="button"
                 onClick={() => scrollToSection(tab.id)}
-                className={`relative whitespace-nowrap py-3.5 text-[16px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#1a98ff] ${
+                className={`relative flex h-full items-center whitespace-nowrap text-[14.5px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#1a98ff] ${
                   active ? 'text-white' : 'text-[#9aa5b1] hover:text-[#dce3ea]'
                 }`}
               >
                 {tab.label}
                 {active && (
-                  <span className="absolute inset-x-0 bottom-0 h-[3px] rounded-t bg-white" />
+                  <span className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-t bg-white" />
                 )}
               </button>
             );
@@ -146,21 +161,23 @@ export function ContentTabsSection({
       </div>
 
       {/* Continuous Scroll Content (Episodes -> Related -> Details -> Legal/Feedback/Support) */}
-      <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-10">
+      <div className="mx-auto max-w-[1920px] px-4 sm:px-6 lg:px-[clamp(24px,3vw,64px)]">
         {/* === SECTION 1: EPISODES === */}
-        <section id="section-episodes" className="pt-6 pb-8">
-          <p className="text-[16px] font-medium text-[#9aa5b1] tabular-nums">
-            {visibleEpisodes.length} episodes
-          </p>
+        <section id="section-episodes" className="pt-3.5 pb-7">
+          <div className="flex items-center justify-between">
+            <p className="text-[14px] font-medium text-[#9aa5b1] tabular-nums">
+              {visibleEpisodes.length} episodes
+            </p>
+          </div>
 
           {visibleEpisodes.length === 0 ? (
-            <div className="mt-4 rounded-2xl border border-[#2c3642] bg-[#0b0f16] p-8 text-center">
+            <div className="mt-3 rounded-2xl border border-[#2c3642] bg-[#0b0f16] p-8 text-center">
               <p className="text-sm font-semibold text-white">
                 No episodes match &ldquo;{searchQuery}&rdquo;
               </p>
             </div>
           ) : (
-            <div className="mt-5 space-y-7 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:gap-y-7 lg:space-y-0">
+            <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-x-[clamp(16px,1.8vw,24px)] lg:gap-y-[clamp(16px,1.5vw,20px)]">
               {visibleEpisodes.map((ep) => {
                 const isSeason5 = ep.season === 5;
                 const isWatched = watchedEpisodeIds.includes(ep.id);
@@ -168,17 +185,24 @@ export function ContentTabsSection({
                 const isExpanded = expandedEpisodeIds.includes(ep.id);
                 const menuOpen = openMenuEpisodeId === ep.id;
 
+                const savedVal = savedProgressMap[ep.id];
+                const isCompleted = !isSeason5 && (savedVal === -1 || isWatched);
+                const hasPartial = !isSeason5 && typeof savedVal === 'number' && savedVal > 5;
+                const progressPct = isCompleted
+                  ? 100
+                  : hasPartial && ep.durationSeconds
+                  ? Math.min(96, Math.max(6, (savedVal / ep.durationSeconds) * 100))
+                  : 0;
+
                 return (
                   <article
                     key={ep.id}
                     onClick={isSeason5 ? () => onPlayEpisode(ep) : undefined}
-                    className={`relative ${
-                      isSeason5
-                        ? 'cursor-pointer rounded-xl transition-colors hover:bg-white/[0.03]'
-                        : ''
+                    className={`group/card relative flex flex-col justify-between rounded-[12px] border border-white/[0.06] bg-white/[0.015] p-3 transition-colors duration-150 hover:border-white/[0.12] hover:bg-white/[0.045] ${
+                      isSeason5 ? 'cursor-pointer' : ''
                     }`}
                   >
-                    {/* Top Row: Thumbnail + Episode Meta + 3-Dot Action Menu */}
+                    {/* Top Row: 16:9 Landscape Thumbnail + Episode Meta + 3-Dot Action Menu */}
                     <div className="flex items-start gap-3.5 sm:gap-4">
                       <button
                         type="button"
@@ -187,21 +211,21 @@ export function ContentTabsSection({
                           onPlayEpisode(ep);
                         }}
                         aria-label={`${isSeason5 ? 'Coming soon: ' : 'Play '}${ep.number}. ${ep.title}`}
-                        className="group relative aspect-video w-[134px] shrink-0 overflow-hidden rounded-lg bg-[#141c26] focus-visible:outline-2 focus-visible:outline-[#1a98ff] sm:w-[176px]"
+                        className="group relative aspect-video w-[144px] shrink-0 overflow-hidden rounded-[8px] bg-[#141c26] focus-visible:outline-2 focus-visible:outline-[#1a98ff] sm:w-[172px] lg:w-[clamp(156px,13.5vw,204px)]"
                       >
                         <Image
                           src={ep.thumbnail}
                           alt={`${ep.number}. ${ep.title}`}
                           fill
-                          sizes="(max-width: 640px) 134px, 176px"
+                          sizes="(max-width: 640px) 144px, (max-width: 1024px) 172px, 204px"
                           referrerPolicy="no-referrer"
                           className="object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                         <div className="absolute inset-0 bg-black/15 transition-colors group-hover:bg-black/35" />
 
-                        {/* Bottom-left Golden Prime Bag Badge (when present) */}
+                        {/* Bottom-left Golden Prime Bag Badge or Play Button */}
                         {ep.hasPrimeBag ? (
-                          <span className="absolute bottom-1.5 left-1.5 flex h-5 w-5 items-center justify-center rounded bg-black/65">
+                          <span className="absolute bottom-2 left-2 flex h-5 w-5 items-center justify-center rounded bg-black/65">
                             <PrimeVectorIcon iconId="prime-gold-bag" size={13} />
                           </span>
                         ) : (
@@ -210,12 +234,18 @@ export function ContentTabsSection({
                           </span>
                         )}
 
-                        {isWatched && !isSeason5 && (
-                          <span className="absolute inset-x-0 bottom-0 h-[3px] bg-[#1a98ff]" />
+                        {/* Watch Progress Indicator Bar */}
+                        {progressPct > 0 && (
+                          <span className="absolute inset-x-0 bottom-0 h-[3px] bg-white/20">
+                            <span
+                              className="block h-full bg-[#1998F5] transition-all duration-300"
+                              style={{ width: `${progressPct}%` }}
+                            />
+                          </span>
                         )}
                       </button>
 
-                      {/* Episode Title + Badges + Release Date */}
+                      {/* Episode Title + Badges + Duration + Release Date */}
                       <div className="min-w-0 flex-1">
                         <button
                           type="button"
@@ -223,41 +253,51 @@ export function ContentTabsSection({
                             if (isSeason5) e.stopPropagation();
                             onPlayEpisode(ep);
                           }}
-                          className="text-left font-display text-[17px] font-bold leading-snug text-white transition-colors hover:text-[#66b8ff] sm:text-[18px]"
+                          className="line-clamp-1 text-left font-display text-[15.5px] font-bold leading-snug text-white transition-colors hover:text-[#66b8ff] sm:text-[16.5px]"
                         >
                           {ep.number}. {ep.title}
                         </button>
 
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-[#9aa5b1] tabular-nums">
-                          <span className="rounded bg-[#2a333e] px-1.5 py-0.5 text-[11px] font-bold text-white">
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px] text-[#9aa5b1] tabular-nums">
+                          <span className="rounded bg-[#2a333e] px-1.5 py-0.5 text-[10.5px] font-bold text-white">
                             {ep.rating}
                           </span>
                           <span
                             title="Closed Captions"
-                            className="inline-flex h-[20px] items-center justify-center rounded bg-[#2a333e] px-1 text-[#d6dee6]"
+                            className="inline-flex h-[18px] items-center justify-center rounded bg-[#2a333e] px-1 text-[#d6dee6]"
                           >
-                            <PrimeVectorIcon iconId="subtitles-box" size={14} />
+                            <PrimeVectorIcon iconId="subtitles-box" size={13} />
                           </span>
                           <span>{ep.duration}</span>
                           {isSeason5 ? (
-                            <span className="rounded bg-[#2de08d]/15 px-1.5 py-0.5 text-[11px] font-bold text-[#2de08d]">
+                            <span className="rounded bg-[#2de08d]/15 px-1.5 py-0.5 text-[10.5px] font-bold text-[#2de08d]">
                               Coming Soon
                             </span>
                           ) : (
                             ep.fileSize && (
-                              <span className="text-xs text-[#9aa5b1]">
+                              <span className="text-[11.5px] text-[#9aa5b1]">
                                 · {ep.fileSize}
                               </span>
                             )
                           )}
                           {isDownloaded && !isSeason5 && (
-                            <span className="text-xs font-semibold text-[#2de08d]">
+                            <span className="text-[11.5px] font-semibold text-[#2de08d]">
                               · Saved
+                            </span>
+                          )}
+                          {isCompleted && (
+                            <span className="text-[11.5px] font-semibold text-[#1998F5]">
+                              · Watched
+                            </span>
+                          )}
+                          {!isCompleted && hasPartial && (
+                            <span className="text-[11.5px] font-medium text-[#1998F5]">
+                              · In progress
                             </span>
                           )}
                         </div>
 
-                        <p className="mt-1.5 text-[13px] text-[#9aa5b1]">
+                        <p className="mt-1 text-[12px] text-[#9aa5b1]">
                           {ep.releaseDate}
                         </p>
                       </div>
@@ -273,13 +313,13 @@ export function ContentTabsSection({
                             setOpenMenuEpisodeId((prev) => (prev === ep.id ? null : ep.id))
                           }
                           aria-label={`Episode ${ep.number} options`}
-                          className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
+                          className="flex h-8 w-8 items-center justify-center rounded-full text-[#9aa5b1] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
                         >
-                          <MoreVertical className="h-5 w-5" strokeWidth={2} />
+                          <MoreVertical className="h-4 w-4" strokeWidth={2} />
                         </button>
 
                         {menuOpen && (
-                          <div className="absolute right-0 top-10 z-10 w-52 rounded-xl border border-white/12 bg-[#161f2a] p-1.5 shadow-2xl">
+                          <div className="absolute right-0 top-9 z-30 w-52 rounded-xl border border-white/12 bg-[#161f2a] p-1.5 shadow-2xl">
                             {isSeason5 ? (
                               <>
                                 <button
@@ -387,10 +427,10 @@ export function ContentTabsSection({
                           toggleEpisodeExpand(ep.id);
                         }
                       }}
-                      className="mt-2.5 block w-full text-left"
+                      className="mt-2 block w-full text-left"
                     >
                       <p
-                        className={`text-[15px] leading-snug text-[#b4bec8] ${
+                        className={`text-[13.5px] leading-snug text-[#b4bec8] ${
                           isExpanded ? '' : 'line-clamp-2'
                         }`}
                       >

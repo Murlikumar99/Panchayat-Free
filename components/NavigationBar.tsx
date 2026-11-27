@@ -87,120 +87,123 @@ export function NavigationBar({
   };
 
   return (
-    <div ref={navRef} className="sticky top-0 z-40 w-full bg-[#00050d]/96 backdrop-blur-md">
-      <header className="border-b border-white/8">
-          <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6 lg:h-16 lg:px-10">
-            {/* Left Slot: Mobile "Menu v" Trigger / Desktop Wordmark + Links */}
-            <div className="flex items-center gap-6">
-              {/* Mobile Menu Dropdown Trigger */}
-              <button
-                type="button"
-                onClick={() => togglePopover('menu')}
-                aria-expanded={openPopover === 'menu'}
-                aria-label="Menu"
-                className="flex h-11 items-center gap-1 whitespace-nowrap text-[16px] font-semibold text-white transition-colors hover:text-[#66b8ff] focus-visible:outline-2 focus-visible:outline-[#1a98ff] lg:hidden"
-              >
-                <span>Menu</span>
-                <PrimeVectorIcon
-                  iconId="caret-down"
-                  size={18}
-                  className={`transition-transform duration-150 ${
-                    openPopover === 'menu' ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {/* Desktop Brand Wordmark */}
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectNav('tv');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className="hidden whitespace-nowrap font-display text-[21px] font-bold tracking-tight text-white focus-visible:outline-2 focus-visible:outline-[#1a98ff] lg:block"
-              >
-                prime video
-              </button>
-
-              {/* Desktop Single-Line Primary Nav Links */}
-              <nav
-                aria-label="Primary Navigation"
-                className="hidden items-center gap-1 lg:flex"
-              >
-                {MENU_BROWSE_LINKS.slice(0, 5).map((item) => {
-                  const active = activeNav === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => onSelectNav(item.id)}
-                      className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
-                        active
-                          ? 'bg-white/10 text-white'
-                          : 'text-[#b8c3ce] hover:bg-white/8 hover:text-white'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={onOpenIconStudio}
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-[#66b8ff] transition-colors hover:bg-white/8 hover:text-white"
-                >
-                  <Layers className="h-4 w-4" strokeWidth={2} />
-                  <span>SVG Icons</span>
-                </button>
-              </nav>
-            </div>
-
-            {/* Center Slot (Mobile Only): Centered "prime video" Wordmark */}
+    <div
+      ref={navRef}
+      className="sticky top-0 z-40 w-full bg-[rgba(0,5,13,0.78)] backdrop-blur-[16px]"
+    >
+      <header className="border-b border-white/[0.08]">
+        <div className="mx-auto flex h-[clamp(52px,6.5dvh,64px)] max-w-[1920px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-[clamp(24px,3vw,64px)]">
+          {/* Left Slot: Mobile "Menu v" Trigger / Desktop Wordmark + Links */}
+          <div className="flex min-w-0 items-center gap-4 xl:gap-6">
+            {/* Mobile Menu Dropdown Trigger */}
             <button
               type="button"
-              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-              className="whitespace-nowrap font-display text-[20px] font-bold tracking-tight text-white focus-visible:outline-2 focus-visible:outline-[#1a98ff] lg:hidden"
+              onClick={() => togglePopover('menu')}
+              aria-expanded={openPopover === 'menu'}
+              aria-label="Menu"
+              className="flex h-10 items-center gap-1 whitespace-nowrap text-[15px] font-semibold text-white transition-colors hover:text-white/80 focus-visible:outline-2 focus-visible:outline-white lg:hidden"
+            >
+              <span>Menu</span>
+              <PrimeVectorIcon
+                iconId="caret-down"
+                size={18}
+                className={`transition-transform duration-150 ${
+                  openPopover === 'menu' ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {/* Desktop Brand Wordmark */}
+            <button
+              type="button"
+              onClick={() => {
+                onSelectNav('tv');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="hidden shrink-0 whitespace-nowrap font-display text-[19px] font-bold tracking-tight text-white focus-visible:outline-2 focus-visible:outline-white lg:block xl:text-[21px]"
             >
               prime video
             </button>
 
-            {/* Right Slot: Search Icon + Desktop Utilities + Blue Gradient Profile Avatar */}
-            <div className="flex items-center gap-2 sm:gap-3">
-              {/* Search Button */}
+            {/* Desktop Single-Line Primary Nav Links */}
+            <nav
+              aria-label="Primary Navigation"
+              className="hidden min-w-0 items-center gap-0.5 lg:flex xl:gap-1"
+            >
+              {MENU_BROWSE_LINKS.slice(0, 5).map((item) => {
+                const active = activeNav === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectNav(item.id)}
+                    className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13.5px] font-semibold transition-colors xl:px-3 xl:text-sm ${
+                      active
+                        ? 'bg-white/10 text-white'
+                        : 'text-[#b8c3ce] hover:bg-white/[0.08] hover:text-white'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
               <button
                 type="button"
-                onClick={() => togglePopover('search')}
-                aria-label="Search Prime Video"
-                aria-expanded={openPopover === 'search'}
-                className="flex h-11 w-11 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
+                onClick={onOpenIconStudio}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-white/[0.08] hover:text-white xl:px-3 xl:text-sm"
               >
-                <PrimeVectorIcon iconId="search-lens" size={22} />
+                <Layers className="h-4 w-4 shrink-0" strokeWidth={2} />
+                <span>SVG Icons</span>
               </button>
+            </nav>
+          </div>
 
-              {/* Desktop Categories & My Stuff Icons */}
+          {/* Center Slot (Mobile Only): Centered "prime video" Wordmark */}
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="whitespace-nowrap font-display text-[19px] font-bold tracking-tight text-white focus-visible:outline-2 focus-visible:outline-white lg:hidden"
+          >
+            prime video
+          </button>
+
+          {/* Right Slot: Search Icon + Desktop Utilities + Profile Avatar */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            {/* Search Button */}
+            <button
+              type="button"
+              onClick={() => togglePopover('search')}
+              aria-label="Search Prime Video"
+              aria-expanded={openPopover === 'search'}
+              className="flex h-9 w-9 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white xl:h-10 xl:w-10"
+            >
+              <PrimeVectorIcon iconId="search-lens" size={20} />
+            </button>
+
+            {/* Desktop Categories & My Stuff Icons */}
+            <button
+              type="button"
+              onClick={() => togglePopover('menu')}
+              aria-label="Categories"
+              className="hidden h-9 w-9 items-center justify-center rounded-full text-[#dce3ea] transition-colors hover:bg-white/10 hover:text-white lg:flex xl:h-10 xl:w-10"
+            >
+              <PrimeVectorIcon iconId="categories-remaster" size={19} />
+            </button>
+
+            <div className="relative hidden lg:block">
               <button
                 type="button"
-                onClick={() => togglePopover('menu')}
-                aria-label="Categories"
-                className="hidden h-10 w-10 items-center justify-center rounded-full text-[#dce3ea] transition-colors hover:bg-white/10 hover:text-white lg:flex"
+                onClick={() => togglePopover('mystuff')}
+                aria-label="My Stuff"
+                className="relative flex h-9 w-9 items-center justify-center rounded-full text-[#dce3ea] transition-colors hover:bg-white/10 hover:text-white xl:h-10 xl:w-10"
               >
-                <PrimeVectorIcon iconId="categories-remaster" size={20} />
+                <PrimeVectorIcon iconId="bookmark-mystuff" size={19} />
+                {watchlistCount > 0 && (
+                  <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] font-bold text-[#00050d] tabular-nums">
+                    {watchlistCount}
+                  </span>
+                )}
               </button>
-
-              <div className="relative hidden lg:block">
-                <button
-                  type="button"
-                  onClick={() => togglePopover('mystuff')}
-                  aria-label="My Stuff"
-                  className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#dce3ea] transition-colors hover:bg-white/10 hover:text-white"
-                >
-                  <PrimeVectorIcon iconId="bookmark-mystuff" size={20} />
-                  {watchlistCount > 0 && (
-                    <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#1a98ff] px-1 text-[10px] font-bold text-white tabular-nums">
-                      {watchlistCount}
-                    </span>
-                  )}
-                </button>
 
                 <AnimatePresence>
                   {openPopover === 'mystuff' && (
@@ -217,7 +220,7 @@ export function NavigationBar({
                         className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm text-white hover:bg-white/8"
                       >
                         <span>Watchlist</span>
-                        <span className="font-mono text-xs text-[#66b8ff] tabular-nums">
+                        <span className="font-mono text-xs text-white tabular-nums">
                           {watchlistCount}
                         </span>
                       </button>
@@ -244,10 +247,10 @@ export function NavigationBar({
                   onClick={() => togglePopover('profile')}
                   aria-label="Profile and Account"
                   aria-expanded={openPopover === 'profile'}
-                  className="flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
+                  className="flex h-9 w-9 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-white xl:h-10 xl:w-10"
                 >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-b from-[#69bfd6] to-[#266a88] text-[#e7f8fc] shadow-inner ring-1 ring-white/15">
-                    <User className="h-[18px] w-[18px] fill-current" strokeWidth={1.8} />
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white shadow-inner ring-1 ring-white/25">
+                    <User className="h-[17px] w-[17px] fill-current" strokeWidth={1.8} />
                   </span>
                 </button>
 
@@ -277,13 +280,13 @@ export function NavigationBar({
                               className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-sm text-white hover:bg-white/8"
                             >
                               <span className="flex items-center gap-2.5">
-                                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-b from-[#69bfd6] to-[#266a88] text-[10px] font-bold text-white">
+                                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15 text-[10px] font-bold text-white ring-1 ring-white/20">
                                   {profile.initials}
                                 </span>
                                 <span>{profile.label}</span>
                               </span>
                               {selected && (
-                                <Check className="h-4 w-4 text-[#1a98ff]" strokeWidth={2.2} />
+                                <Check className="h-4 w-4 text-white" strokeWidth={2.2} />
                               )}
                             </button>
                           );
@@ -320,7 +323,7 @@ export function NavigationBar({
               <button
                 type="button"
                 onClick={onOpenJoinPrime}
-                className="hidden whitespace-nowrap rounded-lg bg-[#1a98ff] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0f84e5] lg:inline-flex"
+                className="hidden h-9 items-center whitespace-nowrap rounded-lg bg-white px-3.5 text-[13.5px] font-semibold text-[#00050d] transition-colors hover:bg-white/90 lg:inline-flex xl:px-4 xl:text-sm"
               >
                 Join Prime
               </button>
@@ -337,7 +340,7 @@ export function NavigationBar({
                 transition={{ duration: 0.16 }}
                 className="overflow-hidden border-t border-white/10 bg-[#10161f]"
               >
-                <div className="mx-auto flex max-w-[1400px] items-center gap-3 px-4 py-3 sm:px-6 lg:px-10">
+                <div className="mx-auto flex max-w-[1920px] items-center gap-3 px-4 py-2.5 sm:px-6 lg:px-[clamp(24px,3vw,64px)]">
                   <PrimeVectorIcon iconId="search-lens" size={20} className="shrink-0 text-[#9aa5b1]" />
                   <input
                     ref={searchInputRef}
@@ -380,7 +383,7 @@ export function NavigationBar({
                 transition={{ duration: 0.18 }}
                 className="overflow-hidden border-t border-white/10 bg-[#10161f]"
               >
-                <div className="mx-auto max-w-[1400px] px-4 py-4 sm:px-6 lg:px-10">
+                <div className="mx-auto max-w-[1920px] px-4 py-4 sm:px-6 lg:px-[clamp(24px,3vw,64px)]">
                   <p className="px-3 pb-1.5 text-xs font-semibold text-[#8c9baa]">
                     Browse
                   </p>

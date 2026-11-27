@@ -1,6 +1,9 @@
 import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { X } from 'lucide-react';
 import { WatchPageClient } from '@/components/WatchPageClient';
+import { PrimeLoadingSpinner } from '@/components/PrimeLoadingSpinner';
 import { SEASONS_DATA, SEASON_5_TRAILER_URL } from '@/lib/panchayat-data';
 import { formatIsoDuration, getSiteUrl } from '@/lib/seo';
 
@@ -124,21 +127,20 @@ export default async function WatchPage({ searchParams }: WatchPageProps) {
           <div
             role="status"
             aria-label="Loading video player"
-            className="flex min-h-screen flex-col items-center justify-center gap-3.5 bg-[#00050d]"
+            className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#00050d]"
           >
-            <div className="relative flex h-16 w-16 items-center justify-center">
-              <span
-                aria-hidden="true"
-                className="absolute inset-1.5 rounded-full border-[3.5px] border-white/15"
-              />
-              <span
-                aria-hidden="true"
-                className="absolute inset-1.5 animate-spin rounded-full border-[3.5px] border-transparent border-t-[#2294ff] border-r-[#66b8ff]"
-              />
+            <div className="absolute left-4 top-4 sm:left-6 sm:top-6">
+              <Link
+                href="/"
+                aria-label="Close video player"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-6 w-6" strokeWidth={1.9} />
+              </Link>
             </div>
-            <span className="text-xs font-medium tracking-wide text-white/85">
-              Loading video...
-            </span>
+            <div className="flex w-full items-center justify-center bg-black py-24">
+              <PrimeLoadingSpinner size={56} strokeWidth={4.5} label="Loading video player" />
+            </div>
           </div>
         }
       >

@@ -225,8 +225,7 @@ export const SEASONS_DATA: SeasonData[] = [
     coverBanner: s5CoverBanner,
     packshotBanner: s5Packshot,
     titleLogo: panchayatTitleLogo,
-    primeVideoUrl:
-      'https://www.primevideo.com/detail/0T5V7A8BMUUO5ZZG1DT4BL70BR?ref_=atv_dp_season_select_s5',
+    primeVideoUrl: 'https://panchayat-free.vercel.app/',
     genres: ['Comedy', 'Drama'],
     moodTag: 'Humorous',
     synopsis:
@@ -377,8 +376,7 @@ export const SEASONS_DATA: SeasonData[] = [
     coverBanner: s4CoverBanner,
     packshotBanner: s4Packshot,
     titleLogo: panchayatTitleLogo,
-    primeVideoUrl:
-      'https://www.primevideo.com/detail/0S889MF6A5RLBABFIURRMZ51MJ?ref_=atv_dp_season_select_s4',
+    primeVideoUrl: 'https://panchayat-free.vercel.app/',
     genres: ['Comedy', 'Drama'],
     moodTag: 'Humorous',
     synopsis:
@@ -553,8 +551,7 @@ export const SEASONS_DATA: SeasonData[] = [
     coverBanner: s3CoverBanner,
     packshotBanner: s3Packshot,
     titleLogo: s3TitleLogo,
-    primeVideoUrl:
-      'https://www.primevideo.com/detail/0IKIUUPNDAEFPGV40BBYEBBVEH?ref_=atv_dp_season_select_s3',
+    primeVideoUrl: 'https://panchayat-free.vercel.app/',
     genres: ['Comedy', 'Drama'],
     moodTag: 'Humorous',
     synopsis:
@@ -727,8 +724,7 @@ export const SEASONS_DATA: SeasonData[] = [
     coverBanner: s2CoverBanner,
     packshotBanner: s2Packshot,
     titleLogo: panchayatTitleLogo,
-    primeVideoUrl:
-      'https://www.primevideo.com/detail/0NLN7HPTV0V9125UVB41HCIUNF?ref_=atv_dp_season_select_s2',
+    primeVideoUrl: 'https://panchayat-free.vercel.app/',
     genres: ['Comedy', 'Drama'],
     moodTag: 'Humorous',
     synopsis:
@@ -899,8 +895,7 @@ export const SEASONS_DATA: SeasonData[] = [
     coverBanner: s1CoverBanner,
     packshotBanner: s1Packshot,
     titleLogo: s1TitleLogo,
-    primeVideoUrl:
-      'https://www.primevideo.com/detail/0KAFPP1MAADAFUOA6I2WR5D4TM?ref_=atv_dp_season_select_s1',
+    primeVideoUrl: 'https://panchayat-free.vercel.app/',
     genres: ['Comedy', 'Drama'],
     moodTag: 'Humorous',
     synopsis:

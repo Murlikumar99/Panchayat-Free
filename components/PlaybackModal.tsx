@@ -27,6 +27,7 @@ import {
   AudioLines,
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
   FastForward,
   MonitorPlay,
   Captions,
@@ -46,6 +47,7 @@ import {
 } from '@/lib/panchayat-data';
 import { parseVideoUrl } from '@/lib/video-url';
 import { PrimeVectorIcon } from '@/components/PrimeVectorIcon';
+import { PrimeLoadingSpinner } from '@/components/PrimeLoadingSpinner';
 
 interface PlaybackModalProps {
   episode: EpisodeItem | null;
@@ -96,32 +98,42 @@ function getSceneChapterLabel(seconds: number, totalDuration: number): string {
   return `Act ${part}`;
 }
 
-function readSavedEpisodeProgress(episodeId?: string): number | null {
-  if (!episodeId || typeof window === 'undefined') return null;
+function readAllSavedEpisodeProgress(): Record<string, number> {
+  if (typeof window === 'undefined') return {};
   try {
     const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
-    if (!raw) return null;
-    const map = JSON.parse(raw) as Record<string, number>;
-    const saved = map[episodeId];
-    return typeof saved === 'number' && Number.isFinite(saved) && saved > 5 ? saved : null;
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
-    return null;
+    return {};
   }
 }
 
-function writeSavedEpisodeProgress(episodeId: string, timeSeconds: number, durationSeconds: number) {
-  if (typeof window === 'undefined' || !episodeId) return;
+function readSavedEpisodeProgress(episodeId?: string): number | null {
+  if (!episodeId || typeof window === 'undefined') return null;
+  const map = readAllSavedEpisodeProgress();
+  const saved = map[episodeId];
+  return typeof saved === 'number' && Number.isFinite(saved) && saved > 5 ? saved : null;
+}
+
+function writeSavedEpisodeProgress(
+  episodeId: string,
+  timeSeconds: number,
+  durationSeconds: number
+): Record<string, number> {
+  if (typeof window === 'undefined' || !episodeId) return {};
   try {
-    const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
-    const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    const map = readAllSavedEpisodeProgress();
     if (durationSeconds > 0 && durationSeconds - timeSeconds <= 15) {
-      delete map[episodeId];
+      map[episodeId] = -1;
     } else if (timeSeconds > 5) {
       map[episodeId] = Math.floor(timeSeconds);
     }
     window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(map));
+    return map;
   } catch {
-    // Ignore storage quota errors
+    return {};
   }
 }
 
@@ -169,6 +181,8 @@ export function PlaybackModal({
     'url' | 'subtitles' | 'settings' | 'cast' | 'episodes' | null
   >(null);
   const [selectorSeason, setSelectorSeason] = useState<number>(episode?.season ?? 1);
+  const [seasonDropdownOpen, setSeasonDropdownOpen] = useState(false);
+  const [savedProgressMap, setSavedProgressMap] = useState<Record<string, number>>({});
   const [comingSoonNotice, setComingSoonNotice] = useState<string | null>(null);
   const [showControls, setShowControls] = useState(true);
   const [isBuffering, setIsBuffering] = useState(true);
@@ -188,6 +202,7 @@ export function PlaybackModal({
   const [autoPlayCountdown, setAutoPlayCountdown] = useState<number | null>(null);
   const [autoPlayCancelled, setAutoPlayCancelled] = useState(false);
   const [isSwitchingEpisode, setIsSwitchingEpisode] = useState(false);
+  const [switchingEpisodeId, setSwitchingEpisodeId] = useState<string | null>(null);
 
   // Resume playback banner state
   const [resumedFromTime, setResumedFromTime] = useState<number | null>(null);
@@ -214,6 +229,7 @@ export function PlaybackModal({
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const timelineTrackRef = useRef<HTMLDivElement>(null);
+  const currentEpisodeCardRef = useRef<HTMLButtonElement>(null);
   const hideTimerRef = useRef<number | null>(null);
   const bufferTimerRef = useRef<number | null>(null);
   const holdTimerRef = useRef<number | null>(null);
@@ -241,10 +257,11 @@ export function PlaybackModal({
     latestTimeRef.current = currentTime;
   }, [currentTime]);
 
-  // Restore persisted user preferences on mount
+  // Restore persisted user preferences and saved progress map on mount
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const timer = window.setTimeout(() => {
+      setSavedProgressMap(readAllSavedEpisodeProgress());
       try {
         const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
         if (!raw) return;
@@ -278,6 +295,18 @@ export function PlaybackModal({
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // Automatically scroll the currently playing episode into view when opening the episode drawer
+  useEffect(() => {
+    if (openPanel !== 'episodes') return;
+    const timer = window.setTimeout(() => {
+      currentEpisodeCardRef.current?.scrollIntoView({
+        block: 'nearest',
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [openPanel, selectorSeason, prefersReducedMotion]);
 
   // Persist user playback preferences across episode switches and sessions
   useEffect(() => {
@@ -349,9 +378,11 @@ export function PlaybackModal({
       setAutoPlayCountdown(null);
       setAutoPlayCancelled(false);
       setIsSwitchingEpisode(false);
+      setSwitchingEpisodeId(null);
       setDetectedVideoHeight(null);
       setDetectedAudioList(null);
       setDetectedSubtitleList(null);
+      setSavedProgressMap(readAllSavedEpisodeProgress());
       if (episode?.season) {
         setSelectorSeason(episode.season);
       }
@@ -372,7 +403,8 @@ export function PlaybackModal({
   useEffect(() => {
     if (isTrailer || !episode?.id || currentTime <= 5) return;
     const timer = window.setTimeout(() => {
-      writeSavedEpisodeProgress(episode.id, currentTime, duration);
+      const updated = writeSavedEpisodeProgress(episode.id, currentTime, duration);
+      setSavedProgressMap(updated);
     }, 1200);
     return () => window.clearTimeout(timer);
   }, [currentTime, duration, episode?.id, isTrailer]);
@@ -662,10 +694,12 @@ export function PlaybackModal({
     if (!nextEpisode || nextEpisode.season === 5 || !onSelectEpisode || isSwitchingEpisode) {
       return;
     }
-    if (episode?.id) {
-      writeSavedEpisodeProgress(episode.id, duration, duration);
+    if (episode?.id && !isTrailer) {
+      const updated = writeSavedEpisodeProgress(episode.id, duration, duration);
+      setSavedProgressMap(updated);
     }
     setIsSwitchingEpisode(true);
+    setSwitchingEpisodeId(nextEpisode.id);
     setAutoPlayCountdown(null);
     setAutoPlayCancelled(false);
     onSelectEpisode(nextEpisode);
@@ -679,12 +713,19 @@ export function PlaybackModal({
     }
     if (!onSelectEpisode || isSwitchingEpisode) return;
     if (episode?.id && targetEp.id === episode.id) {
+      setSeasonDropdownOpen(false);
       setOpenPanel(null);
       return;
     }
+    if (episode?.id && !isTrailer && latestTimeRef.current > 5) {
+      const updated = writeSavedEpisodeProgress(episode.id, latestTimeRef.current, duration);
+      setSavedProgressMap(updated);
+    }
     setIsSwitchingEpisode(true);
+    setSwitchingEpisodeId(targetEp.id);
     setAutoPlayCountdown(null);
     setAutoPlayCancelled(false);
+    setSeasonDropdownOpen(false);
     setOpenPanel(null);
     onSelectEpisode(targetEp);
   };
@@ -1194,7 +1235,7 @@ export function PlaybackModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex items-baseline gap-1.5 focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
+            className="flex items-baseline gap-1.5 focus-visible:outline-2 focus-visible:outline-white"
           >
             <span className="relative inline-flex flex-col items-center leading-none">
               <span className="font-display text-[19px] font-bold tracking-tight text-white sm:text-[21px]">
@@ -1203,11 +1244,11 @@ export function PlaybackModal({
               <PrimeVectorIcon
                 iconId="prime-smile-arc"
                 size={46}
-                color="#00a8e1"
+                color="#FFFFFF"
                 className="mt-0.5 h-[11px] w-[46px]"
               />
             </span>
-            <span className="font-display text-[19px] font-bold tracking-tight text-[#1a98ff] sm:text-[21px]">
+            <span className="font-display text-[19px] font-bold tracking-tight text-white sm:text-[21px]">
               prime
             </span>
           </button>
@@ -1240,7 +1281,7 @@ export function PlaybackModal({
             title="Load any video URL (MP4, M3U8, YouTube, Vimeo, Drive, R2)"
             className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
               openPanel === 'url'
-                ? 'bg-white/15 text-[#1a98ff]'
+                ? 'bg-white/20 text-white'
                 : 'text-white hover:bg-white/10'
             }`}
           >
@@ -1261,7 +1302,7 @@ export function PlaybackModal({
                     ? `Download ${parsedSource.fileName}`
                     : 'Download video'
               }
-              className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 hover:text-[#66b8ff]"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10"
             >
               <Download className="h-5 w-5" strokeWidth={2} />
             </a>
@@ -1286,8 +1327,8 @@ export function PlaybackModal({
             onSubmit={handleLoadCustomUrl}
             className="mx-auto flex max-w-5xl flex-col gap-2.5 sm:flex-row sm:items-center"
           >
-            <div className="flex flex-1 items-center gap-2.5 rounded-[10px] border border-white/[0.12] bg-black px-3 py-2 focus-within:border-[#1998F5]">
-              <Link2 className="h-4 w-4 shrink-0 text-[#1998F5]" strokeWidth={2} />
+            <div className="flex flex-1 items-center gap-2.5 rounded-[10px] border border-white/[0.12] bg-black px-3 py-2 focus-within:border-white">
+              <Link2 className="h-4 w-4 shrink-0 text-white" strokeWidth={2} />
               <input
                 type="url"
                 value={urlInput}
@@ -1303,7 +1344,7 @@ export function PlaybackModal({
             <div className="flex items-center gap-2">
               <button
                 type="submit"
-                className="rounded-[8px] bg-[#1998F5] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1587db] sm:text-sm"
+                className="rounded-[8px] bg-white px-4 py-2 text-xs font-semibold text-black transition-colors hover:bg-white/90 sm:text-sm"
               >
                 Load URL
               </button>
@@ -1503,7 +1544,7 @@ export function PlaybackModal({
                     onClick={handleRetryStream}
                     className="inline-flex h-[36px] items-center gap-2 rounded-[8px] border border-white/[0.12] bg-white/[0.06] px-3.5 text-[13px] font-semibold text-[#F5F5F5] transition-colors hover:bg-white/[0.12]"
                   >
-                    <RefreshCw className="h-4 w-4 text-[#1998F5]" strokeWidth={2} />
+                    <RefreshCw className="h-4 w-4 text-white" strokeWidth={2} />
                     <span>Retry Playback</span>
                   </button>
                   <a
@@ -1511,7 +1552,7 @@ export function PlaybackModal({
                     target="_blank"
                     rel="noopener noreferrer"
                     download
-                    className="inline-flex h-[36px] items-center gap-2 rounded-[8px] bg-[#1998F5] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#1587db]"
+                    className="inline-flex h-[36px] items-center gap-2 rounded-[8px] bg-white px-4 text-[13px] font-semibold text-black transition-colors hover:bg-white/90"
                   >
                     <Download className="h-4 w-4" strokeWidth={2} />
                     <span>
@@ -1526,7 +1567,7 @@ export function PlaybackModal({
           </div>
         )}
 
-        {/* Top Indeterminate Loading Progress Bar */}
+        {/* Top Indeterminate Loading Progress Bar (White) */}
         <AnimatePresence>
           {isBuffering && (
             <motion.div
@@ -1545,7 +1586,7 @@ export function PlaybackModal({
                   duration: 1.15,
                   ease: [0.4, 0, 0.2, 1],
                 }}
-                className="h-full w-2/5 rounded-full bg-[#1998F5]"
+                className="h-full w-2/5 rounded-full bg-white"
               />
             </motion.div>
           )}
@@ -1569,15 +1610,18 @@ export function PlaybackModal({
           </>
         )}
 
-        {/* Click-away backdrop for Settings / Subtitles / Cast / Episodes popovers */}
+        {/* Click-away transparent backdrop for Settings / Subtitles / Cast / Episodes panels */}
         {(openPanel === 'settings' ||
           openPanel === 'subtitles' ||
           openPanel === 'cast' ||
           openPanel === 'episodes') && (
           <div
             aria-hidden="true"
-            onClick={() => setOpenPanel(null)}
-            className="absolute inset-0 z-20 bg-black/20"
+            onClick={() => {
+              setSeasonDropdownOpen(false);
+              setOpenPanel(null);
+            }}
+            className="absolute inset-0 z-20 bg-transparent"
           />
         )}
 
@@ -1599,9 +1643,9 @@ export function PlaybackModal({
                   setIsScreenLocked(false);
                   revealControls();
                 }}
-                className="inline-flex h-[40px] items-center gap-2 rounded-[10px] border border-[rgba(255,255,255,0.12)] bg-[rgba(20,23,28,0.94)] px-4 text-[13px] font-semibold text-[#F5F5F5] backdrop-blur-[20px] transition-colors hover:border-[#1998F5]"
+                className="ott-glass-surface inline-flex h-[40px] items-center gap-2 rounded-[12px] px-4 text-[13px] font-semibold text-[#F5F5F5] transition-colors hover:border-white"
               >
-                <Unlock className="h-[16px] w-[16px] text-[#1998F5]" strokeWidth={2} />
+                <Unlock className="h-[16px] w-[16px] text-white" strokeWidth={2} />
                 <span>Unlock Controls</span>
               </button>
             </motion.div>
@@ -1617,7 +1661,7 @@ export function PlaybackModal({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.97 }}
               transition={{ duration: 0.15, ease: 'easeOut' }}
-              className=" absolute left-4 top-16 z-30 flex items-center gap-2.5 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[rgba(20,23,28,0.94)] px-3 py-1.5 text-[12px] text-[#F5F5F5] backdrop-blur-[20px] sm:left-7 sm:top-20"
+              className="ott-glass-surface absolute left-4 top-16 z-30 flex items-center gap-2.5 rounded-[10px] px-3 py-1.5 text-[12px] text-[#F5F5F5] sm:left-7 sm:top-20"
             >
               <span className="text-[#A1A1AA]">
                 Resumed at <strong className="font-semibold text-[#F5F5F5] tabular-nums">{formatTime(resumedFromTime)}</strong>
@@ -1629,10 +1673,29 @@ export function PlaybackModal({
                   seekTo(0);
                   setResumedFromTime(null);
                 }}
-                className="rounded-[6px] bg-white/[0.08] px-2 py-0.5 text-[11.5px] font-semibold text-[#1998F5] transition-colors hover:bg-white/[0.14]"
+                className="rounded-[6px] bg-white/[0.12] px-2 py-0.5 text-[11.5px] font-semibold text-white transition-colors hover:bg-white/[0.2]"
               >
                 Start Over
               </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Compact Episode Switching Loading Indicator */}
+        <AnimatePresence>
+          {isSwitchingEpisode && (
+            <motion.div
+              key="episode-switch-indicator"
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.97 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+              role="status"
+              aria-live="polite"
+              className="ott-glass-surface pointer-events-none absolute left-1/2 top-16 z-50 flex -translate-x-1/2 items-center gap-2 rounded-[10px] px-3.5 py-2 text-[12.5px] font-semibold text-[#F5F5F5]"
+            >
+              <PrimeLoadingSpinner size={16} strokeWidth={5} label="Loading episode" />
+              <span>Loading episode...</span>
             </motion.div>
           )}
         </AnimatePresence>
@@ -1648,7 +1711,7 @@ export function PlaybackModal({
               transition={{ duration: 0.15, ease: 'easeOut' }}
               role="status"
               aria-live="polite"
-              className="pointer-events-none absolute left-1/2 top-16 z-50 -translate-x-1/2 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[rgba(20,23,28,0.94)] px-4 py-2 text-[12.5px] font-semibold text-[#F5F5F5] backdrop-blur-[20px]"
+              className="ott-glass-surface pointer-events-none absolute left-1/2 top-16 z-50 -translate-x-1/2 rounded-[10px] px-4 py-2 text-[12.5px] font-semibold text-[#F5F5F5]"
             >
               {comingSoonNotice}
             </motion.div>
@@ -1664,7 +1727,7 @@ export function PlaybackModal({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.15, ease: 'easeOut' }}
-              className={`pointer-events-none absolute top-1/2 z-30 -translate-y-1/2 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[rgba(20,23,28,0.94)] px-3.5 py-2 text-[13px] font-semibold text-[#F5F5F5] tabular-nums backdrop-blur-[20px] ${
+              className={`ott-glass-surface pointer-events-none absolute top-1/2 z-30 -translate-y-1/2 rounded-[10px] px-3.5 py-2 text-[13px] font-semibold text-[#F5F5F5] tabular-nums ${
                 gestureFeedback.side === 'left'
                   ? 'left-8 sm:left-16'
                   : gestureFeedback.side === 'right'
@@ -1680,151 +1743,82 @@ export function PlaybackModal({
         {/* LAYER 2: Top-Left Back + Title & Top-Right Action Icons */}
         {!isScreenLocked && (
           <div
-            className={`absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 px-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] pt-[max(12px,env(safe-area-inset-top))] transition-opacity duration-150 sm:gap-4 sm:px-7 sm:pt-6 ${
+            className={`absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 px-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] pt-[max(12px,env(safe-area-inset-top))] transition-opacity duration-150 sm:gap-4 sm:px-7 sm:pt-5 ${
               showControls || !isPlaying || openPanel || isEmbedVideo
                 ? 'opacity-100'
                 : 'pointer-events-none opacity-0'
             }`}
           >
             {/* Top-Left: Back Arrow + Panchayat + Episode Subtitle */}
-            <div className="flex min-w-0 flex-1 items-start gap-2 sm:gap-4">
+            <div className="flex min-w-0 flex-1 items-start gap-2 sm:gap-3.5">
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Back to Panchayat details"
-                className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#F5F5F5] transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#1998F5]"
+                className="relative flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full bg-transparent text-[#FFFFFF] transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] hover:bg-[rgba(255,255,255,0.08)] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px]"
               >
-                <ArrowLeft className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={2} />
+                <ArrowLeft
+                  className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                  strokeWidth={2}
+                />
               </button>
               <div className="min-w-0 flex-1">
-                <h1 className="truncate font-display text-base font-bold leading-tight tracking-tight text-[#F5F5F5] sm:text-2xl">
+                <h1 className="truncate font-display text-base font-bold leading-tight tracking-tight text-[#F5F5F5] sm:text-2xl max-lg:landscape:text-[17px]">
                   Panchayat
                 </h1>
-                <p className="mt-0.5 truncate text-xs font-medium text-[#A1A1AA] sm:text-[14px]">
+                <p className="mt-0.5 truncate text-xs font-medium text-[#A1A1AA] sm:text-[14px] max-lg:landscape:text-[12px]">
                   {episodeLabel}
                 </p>
               </div>
             </div>
 
-            {/* Top-Right: Episodes, Subtitles, Settings, PiP, External Playback, Fullscreen */}
-            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-              {/* Episode Selector Button + Anchored Compact Floating Dropdown */}
+            {/* Top-Right Toolbar: Episode selector, Closed captions, Settings, Picture-in-Picture, External playback, Fullscreen */}
+            <div className="flex shrink-0 items-center gap-[12px] max-lg:landscape:gap-[8px] max-sm:portrait:gap-[8px]">
+              {/* 1. Episode Selector Button (Opens Right-Aligned Side Drawer) */}
               {!isTrailer && onSelectEpisode && (
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (episode?.season) setSelectorSeason(episode.season);
-                      setOpenPanel((prev) => (prev === 'episodes' ? null : 'episodes'));
-                    }}
-                    aria-label="Episodes"
-                    aria-expanded={openPanel === 'episodes'}
-                    className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors sm:h-10 sm:w-10 ${
-                      openPanel === 'episodes'
-                        ? 'bg-white/15 text-[#1998F5]'
-                        : 'text-[#F5F5F5] hover:bg-white/10'
-                    }`}
-                  >
-                    <ListVideo className="h-5 w-5 sm:h-[21px] sm:w-[21px]" strokeWidth={1.9} />
-                  </button>
-
-                  <AnimatePresence>
-                    {openPanel === 'episodes' && (
-                      <motion.div
-                        key="episodes-popover"
-                        initial={{ opacity: 0, scale: 0.97 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.97 }}
-                        transition={{ duration: 0.15, ease: 'easeOut' }}
-                        role="dialog"
-                        aria-label="Episode Selector"
-                        className="absolute right-0 top-[calc(100%+8px)] z-40 max-h-[min(75dvh,calc(100dvh-76px))] w-[320px] max-w-[min(360px,calc(100vw-24px))] origin-top-right overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(255,255,255,0.08)] bg-[rgba(20,23,28,0.94)] p-[12px] text-[#F5F5F5] backdrop-blur-[20px] max-lg:landscape:w-[260px] max-lg:landscape:p-[10px] max-sm:portrait:fixed max-sm:portrait:inset-x-3 max-sm:portrait:bottom-[max(12px,env(safe-area-inset-bottom))] max-sm:portrait:top-auto max-sm:portrait:w-auto max-sm:portrait:max-w-none max-sm:portrait:origin-bottom"
-                      >
-                        <div className="mb-2 flex items-center justify-between border-b border-white/[0.08] px-1 pb-2">
-                          <span className="text-[13px] font-semibold text-[#F5F5F5] max-lg:landscape:text-[12px]">
-                            Episodes
-                          </span>
-                          <span className="text-[12px] text-[#A1A1AA]">
-                            Season {selectorSeason}
-                          </span>
-                        </div>
-
-                        {/* Season Pills */}
-                        <div className="mb-2.5 flex items-center gap-1 overflow-x-auto pb-1">
-                          {SEASONS_DATA.map((s) => {
-                            const active = selectorSeason === s.seasonNumber;
-                            return (
-                              <button
-                                key={s.seasonNumber}
-                                type="button"
-                                onClick={() => setSelectorSeason(s.seasonNumber)}
-                                className={`h-[28px] shrink-0 rounded-[8px] px-2.5 text-[12px] font-semibold transition-colors ${
-                                  active
-                                    ? 'bg-[#1998F5] text-white'
-                                    : 'bg-white/[0.06] text-[#A1A1AA] hover:bg-white/[0.12] hover:text-[#F5F5F5]'
-                                }`}
-                              >
-                                S{s.seasonNumber}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {/* Compact Episode Rows */}
-                        <div className="max-h-[260px] space-y-1 overflow-y-auto pr-0.5 max-lg:landscape:max-h-[180px]">
-                          {activeSelectorSeasonObj.episodes.map((ep) => {
-                            const isCurrent = !isTrailer && episode?.id === ep.id;
-                            return (
-                              <button
-                                key={ep.id}
-                                type="button"
-                                onClick={() => handleSelectEpisodeFromMenu(ep)}
-                                className={`flex w-full items-center justify-between gap-2.5 rounded-[8px] px-2 py-2 text-left transition-colors ${
-                                  isCurrent
-                                    ? 'bg-white/[0.09] text-[#F5F5F5]'
-                                    : 'text-[#F5F5F5] hover:bg-white/[0.06]'
-                                }`}
-                              >
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-[13px] font-medium text-[#F5F5F5] max-lg:landscape:text-[12px]">
-                                    {ep.number}. {ep.title}
-                                  </p>
-                                  <p className="mt-0.5 text-[11.5px] text-[#A1A1AA] max-lg:landscape:text-[11px]">
-                                    {ep.season === 5 ? 'Coming Soon' : ep.duration}
-                                  </p>
-                                </div>
-                                {isCurrent && (
-                                  <Check
-                                    className="h-[16px] w-[16px] shrink-0 text-[#1998F5]"
-                                    strokeWidth={2.2}
-                                  />
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (episode?.season) setSelectorSeason(episode.season);
+                    setSeasonDropdownOpen(false);
+                    setSavedProgressMap(readAllSavedEpisodeProgress());
+                    setOpenPanel((prev) => (prev === 'episodes' ? null : 'episodes'));
+                  }}
+                  aria-label="Episode selector"
+                  aria-expanded={openPanel === 'episodes'}
+                  className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
+                    openPanel === 'episodes'
+                      ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
+                      : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
+                  }`}
+                >
+                  <ListVideo
+                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                    strokeWidth={1.9}
+                  />
+                </button>
               )}
 
-              {/* Subtitles / CC Icon + Anchored Popup */}
+              {/* 2. Closed Captions (Subtitles) Button + Anchored Glassmorphism Popup */}
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() =>
-                    setOpenPanel((prev) => (prev === 'subtitles' ? null : 'subtitles'))
-                  }
-                  aria-label="Subtitles"
+                  onClick={() => {
+                    setSeasonDropdownOpen(false);
+                    setOpenPanel((prev) => (prev === 'subtitles' ? null : 'subtitles'));
+                  }}
+                  aria-label="Closed captions"
                   aria-expanded={openPanel === 'subtitles'}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors sm:h-10 sm:w-10 ${
-                    openPanel === 'subtitles'
-                      ? 'bg-white/15 text-[#1998F5]'
-                      : 'text-[#F5F5F5] hover:bg-white/10'
+                  className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
+                    openPanel === 'subtitles' || subtitle !== 'Off'
+                      ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
+                      : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
                   }`}
                 >
-                  <Captions className="h-5 w-5 sm:h-[21px] sm:w-[21px]" strokeWidth={1.9} />
+                  <Captions
+                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                    strokeWidth={1.9}
+                  />
                 </button>
 
                 <AnimatePresence>
@@ -1837,10 +1831,10 @@ export function PlaybackModal({
                       transition={{ duration: 0.15, ease: 'easeOut' }}
                       role="menu"
                       aria-label="Subtitles (CC)"
-                      className="absolute right-0 top-[calc(100%+8px)] z-40 max-h-[min(75dvh,calc(100dvh-76px))] w-[240px] max-w-[calc(100vw-24px)] origin-top-right overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(255,255,255,0.08)] bg-[rgba(20,23,28,0.94)] p-[12px] text-[#F5F5F5] backdrop-blur-[20px] max-lg:landscape:w-[220px] max-lg:landscape:p-[10px] max-sm:portrait:fixed max-sm:portrait:inset-x-3 max-sm:portrait:bottom-[max(12px,env(safe-area-inset-bottom))] max-sm:portrait:top-auto max-sm:portrait:w-auto max-sm:portrait:max-w-none max-sm:portrait:origin-bottom"
+                      className="ott-glass-surface ott-thin-scrollbar absolute right-0 top-[calc(100%+8px)] z-40 max-h-[min(75dvh,calc(100dvh-76px))] w-[240px] max-w-[calc(100vw-24px)] origin-top-right overflow-y-auto overscroll-contain rounded-[14px] p-[10px] text-[#F5F5F5] max-lg:landscape:w-[220px] max-sm:portrait:fixed max-sm:portrait:inset-x-3 max-sm:portrait:bottom-[max(12px,env(safe-area-inset-bottom))] max-sm:portrait:top-auto max-sm:portrait:w-auto max-sm:portrait:max-w-none max-sm:portrait:origin-bottom"
                     >
-                      <div className="mb-1.5 flex items-center justify-between border-b border-white/[0.08] px-1 pb-2">
-                        <span className="text-[13px] font-semibold text-[#A1A1AA] max-lg:landscape:text-[12px]">
+                      <div className="mb-1.5 flex items-center justify-between border-b border-white/[0.08] px-1.5 pb-2">
+                        <span className="text-[13px] font-semibold text-[#F5F5F5] max-lg:landscape:text-[12px]">
                           Subtitles (CC)
                         </span>
                       </div>
@@ -1857,12 +1851,12 @@ export function PlaybackModal({
                                 setSubtitle(lang);
                                 setOpenPanel(null);
                               }}
-                              className="flex h-[40px] w-full items-center justify-between rounded-[8px] px-2.5 text-left text-[13px] font-medium text-[#F5F5F5] transition-colors hover:bg-white/[0.07] max-lg:landscape:h-[36px] max-lg:landscape:text-[12px]"
+                              className="flex h-[40px] w-full items-center justify-between rounded-[8px] px-2.5 text-left text-[13px] font-medium text-[#F5F5F5] transition-colors hover:bg-white/[0.08] max-lg:landscape:h-[36px] max-lg:landscape:text-[12px]"
                             >
                               <span className="truncate">{lang}</span>
                               {selected && (
                                 <Check
-                                  className="h-[16px] w-[16px] shrink-0 text-[#1998F5]"
+                                  className="h-[16px] w-[16px] shrink-0 text-[#FFFFFF]"
                                   strokeWidth={2.2}
                                 />
                               )}
@@ -1875,23 +1869,27 @@ export function PlaybackModal({
                 </AnimatePresence>
               </div>
 
-              {/* Settings Button + Anchored Compact Floating Dropdown / Portrait Bottom Sheet */}
+              {/* 3. Settings Button + Anchored Glassmorphism Settings Popup */}
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => {
                     setSettingsView('main');
+                    setSeasonDropdownOpen(false);
                     setOpenPanel((prev) => (prev === 'settings' ? null : 'settings'));
                   }}
-                  aria-label="Playback settings"
+                  aria-label="Settings"
                   aria-expanded={openPanel === 'settings'}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors sm:h-10 sm:w-10 ${
+                  className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
                     openPanel === 'settings'
-                      ? 'bg-white/15 text-[#1998F5]'
-                      : 'text-[#F5F5F5] hover:bg-white/10'
+                      ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
+                      : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
                   }`}
                 >
-                  <Settings className="h-5 w-5 sm:h-[21px] sm:w-[21px]" strokeWidth={1.9} />
+                  <Settings
+                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                    strokeWidth={1.9}
+                  />
                 </button>
 
                 <AnimatePresence>
@@ -1904,7 +1902,7 @@ export function PlaybackModal({
                       transition={{ duration: 0.15, ease: 'easeOut' }}
                       role="dialog"
                       aria-label="Video Settings"
-                      className="absolute right-0 top-[calc(100%+8px)] z-40 max-h-[min(75dvh,calc(100dvh-76px))] w-[320px] max-w-[min(360px,calc(100vw-24px))] origin-top-right overflow-y-auto overscroll-contain rounded-[14px] border border-[rgba(255,255,255,0.08)] bg-[rgba(20,23,28,0.94)] p-[12px] text-[#F5F5F5] backdrop-blur-[20px] max-lg:landscape:w-[260px] max-lg:landscape:p-[10px] max-sm:portrait:fixed max-sm:portrait:inset-x-3 max-sm:portrait:bottom-[max(12px,env(safe-area-inset-bottom))] max-sm:portrait:top-auto max-sm:portrait:w-auto max-sm:portrait:max-w-none max-sm:portrait:origin-bottom"
+                      className="ott-glass-surface ott-thin-scrollbar absolute right-0 top-[calc(100%+8px)] z-40 max-h-[min(75dvh,calc(100dvh-76px))] w-[320px] max-w-[min(360px,calc(100vw-24px))] origin-top-right overflow-y-auto overscroll-contain rounded-[14px] p-[10px] text-[#F5F5F5] max-lg:landscape:w-[260px] max-sm:portrait:fixed max-sm:portrait:inset-x-3 max-sm:portrait:bottom-[max(12px,env(safe-area-inset-bottom))] max-sm:portrait:top-auto max-sm:portrait:w-auto max-sm:portrait:max-w-none max-sm:portrait:origin-bottom"
                     >
                       <AnimatePresence mode="wait" initial={false}>
                         {settingsView === 'main' && (
@@ -1920,19 +1918,19 @@ export function PlaybackModal({
                             <button
                               type="button"
                               onClick={() => setSettingsView('quality')}
-                              className="flex h-[48px] w-full items-center justify-between gap-2 px-1.5 text-left transition-colors hover:bg-white/[0.05] max-lg:landscape:h-[40px]"
+                              className="flex h-[42px] w-full items-center justify-between gap-2 rounded-[8px] px-2 text-left transition-colors hover:bg-white/[0.06] max-lg:landscape:h-[40px]"
                             >
                               <div className="flex min-w-0 items-center gap-2.5">
                                 <MonitorPlay
                                   className="h-[18px] w-[18px] shrink-0 text-[#A1A1AA] max-lg:landscape:h-[16px] max-lg:landscape:w-[16px]"
                                   strokeWidth={1.85}
                                 />
-                                <span className="truncate text-[14px] font-medium text-[#F5F5F5] max-lg:landscape:text-[12.5px]">
+                                <span className="whitespace-nowrap text-[13px] font-medium text-[#F5F5F5] max-lg:landscape:text-[12.5px]">
                                   Video Quality
                                 </span>
                               </div>
                               <div className="flex shrink-0 items-center gap-1.5 text-[#A1A1AA]">
-                                <span className="text-[13px] max-lg:landscape:text-[12px]">
+                                <span className="whitespace-nowrap text-[13px] max-lg:landscape:text-[12px]">
                                   {qualityLabel}
                                 </span>
                                 <ChevronRight
@@ -1946,19 +1944,19 @@ export function PlaybackModal({
                             <button
                               type="button"
                               onClick={() => setSettingsView('speed')}
-                              className="flex h-[48px] w-full items-center justify-between gap-2 px-1.5 text-left transition-colors hover:bg-white/[0.05] max-lg:landscape:h-[40px]"
+                              className="flex h-[42px] w-full items-center justify-between gap-2 rounded-[8px] px-2 text-left transition-colors hover:bg-white/[0.06] max-lg:landscape:h-[40px]"
                             >
                               <div className="flex min-w-0 items-center gap-2.5">
                                 <Gauge
                                   className="h-[18px] w-[18px] shrink-0 text-[#A1A1AA] max-lg:landscape:h-[16px] max-lg:landscape:w-[16px]"
                                   strokeWidth={1.85}
                                 />
-                                <span className="truncate text-[14px] font-medium text-[#F5F5F5] max-lg:landscape:text-[12.5px]">
+                                <span className="whitespace-nowrap text-[13px] font-medium text-[#F5F5F5] max-lg:landscape:text-[12.5px]">
                                   Playback Speed
                                 </span>
                               </div>
                               <div className="flex shrink-0 items-center gap-1.5 text-[#A1A1AA]">
-                                <span className="text-[13px] tabular-nums max-lg:landscape:text-[12px]">
+                                <span className="whitespace-nowrap text-[13px] tabular-nums max-lg:landscape:text-[12px]">
                                   {speed.toFixed(speed % 1 === 0 ? 1 : 2)}x
                                 </span>
                                 <ChevronRight
@@ -1972,19 +1970,19 @@ export function PlaybackModal({
                             <button
                               type="button"
                               onClick={() => setSettingsView('subtitles')}
-                              className="flex h-[48px] w-full items-center justify-between gap-2 px-1.5 text-left transition-colors hover:bg-white/[0.05] max-lg:landscape:h-[40px]"
+                              className="flex h-[42px] w-full items-center justify-between gap-2 rounded-[8px] px-2 text-left transition-colors hover:bg-white/[0.06] max-lg:landscape:h-[40px]"
                             >
                               <div className="flex min-w-0 items-center gap-2.5">
                                 <MessageSquareText
                                   className="h-[18px] w-[18px] shrink-0 text-[#A1A1AA] max-lg:landscape:h-[16px] max-lg:landscape:w-[16px]"
                                   strokeWidth={1.85}
                                 />
-                                <span className="truncate text-[14px] font-medium text-[#F5F5F5] max-lg:landscape:text-[12.5px]">
+                                <span className="whitespace-nowrap text-[13px] font-medium text-[#F5F5F5] max-lg:landscape:text-[12.5px]">
                                   Subtitles (CC)
                                 </span>
                               </div>
                               <div className="flex shrink-0 items-center gap-1.5 text-[#A1A1AA]">
-                                <span className="text-[13px] max-lg:landscape:text-[12px]">
+                                <span className="whitespace-nowrap text-[13px] max-lg:landscape:text-[12px]">
                                   {subtitle}
                                 </span>
                                 <ChevronRight
@@ -1998,35 +1996,35 @@ export function PlaybackModal({
                             <button
                               type="button"
                               onClick={() => setSettingsView('audio')}
-                              className="flex h-[48px] w-full items-center justify-between gap-2 px-1.5 text-left transition-colors hover:bg-white/[0.05] max-lg:landscape:h-[40px]"
+                              className="flex h-[42px] w-full items-center justify-between gap-2 rounded-[8px] px-2 text-left transition-colors hover:bg-white/[0.06] max-lg:landscape:h-[40px]"
                             >
                               <div className="flex min-w-0 items-center gap-2.5">
                                 <AudioLines
                                   className="h-[18px] w-[18px] shrink-0 text-[#A1A1AA] max-lg:landscape:h-[16px] max-lg:landscape:w-[16px]"
                                   strokeWidth={1.85}
                                 />
-                                <span className="truncate text-[14px] font-medium text-[#F5F5F5] max-lg:landscape:text-[12.5px]">
+                                <span className="whitespace-nowrap text-[13px] font-medium text-[#F5F5F5] max-lg:landscape:text-[12.5px]">
                                   Audio
                                 </span>
                               </div>
-                              <div className="flex shrink-0 items-center gap-1.5 text-[#A1A1AA]">
-                                <span className="max-w-[125px] truncate text-[13px] max-lg:landscape:max-w-[105px] max-lg:landscape:text-[12px]">
+                              <div className="flex min-w-0 items-center gap-1.5 text-[#A1A1AA]">
+                                <span className="truncate text-[13px] max-lg:landscape:text-[12px]">
                                   {audioTrack}
                                 </span>
                                 <ChevronRight
-                                  className="h-[14px] w-[14px] text-[#A1A1AA]"
+                                  className="h-[14px] w-[14px] shrink-0 text-[#A1A1AA]"
                                   strokeWidth={2}
                                 />
                               </div>
                             </button>
 
                             {/* Row 5: Auto Play Next Episode (Compact 36x20px toggle) */}
-                            <div className="flex min-h-[48px] items-center justify-between gap-3 px-1.5 py-1.5 max-lg:landscape:min-h-[40px]">
+                            <div className="flex min-h-[44px] items-center justify-between gap-3 px-2 py-1.5 max-lg:landscape:min-h-[40px]">
                               <div className="min-w-0 flex-1">
-                                <p className="truncate text-[14px] font-medium text-[#F5F5F5] max-lg:landscape:text-[12.5px]">
+                                <p className="text-[13px] font-medium text-[#F5F5F5] max-lg:landscape:text-[12.5px]">
                                   Auto Play Next Episode
                                 </p>
-                                <p className="mt-0.5 truncate text-[11.5px] leading-tight text-[#A1A1AA] max-lg:landscape:text-[11px]">
+                                <p className="mt-0.5 text-[11px] leading-tight text-[#A1A1AA] max-lg:landscape:text-[10.5px]">
                                   Automatically play the next episode
                                 </p>
                               </div>
@@ -2037,12 +2035,14 @@ export function PlaybackModal({
                                 aria-label="Auto Play Next Episode"
                                 onClick={() => setAutoPlayNext((prev) => !prev)}
                                 className={`relative inline-flex h-[20px] w-[36px] shrink-0 cursor-pointer items-center rounded-full transition-colors duration-150 ${
-                                  autoPlayNext ? 'bg-[#1998F5]' : 'bg-white/20'
+                                  autoPlayNext ? 'bg-white' : 'bg-white/20'
                                 }`}
                               >
                                 <span
-                                  className={`inline-block h-[16px] w-[16px] transform rounded-full bg-white transition-transform duration-150 ${
-                                    autoPlayNext ? 'translate-x-[18px]' : 'translate-x-[2px]'
+                                  className={`inline-block h-[16px] w-[16px] transform rounded-full transition-transform duration-150 ${
+                                    autoPlayNext
+                                      ? 'translate-x-[18px] bg-black'
+                                      : 'translate-x-[2px] bg-white'
                                   }`}
                                 />
                               </button>
@@ -2062,7 +2062,7 @@ export function PlaybackModal({
                             <button
                               type="button"
                               onClick={() => setSettingsView('main')}
-                              className="mb-1.5 flex h-[38px] w-full items-center gap-2 border-b border-white/[0.08] px-1 pb-2 text-left text-[14px] font-semibold text-[#F5F5F5] transition-colors hover:text-white max-lg:landscape:h-[34px] max-lg:landscape:text-[12.5px]"
+                              className="mb-1 flex h-[38px] w-full items-center gap-2 border-b border-white/[0.08] px-1.5 pb-1.5 text-left text-[13px] font-semibold text-[#F5F5F5] transition-colors hover:text-white max-lg:landscape:h-[34px] max-lg:landscape:text-[12.5px]"
                             >
                               <ChevronLeft
                                 className="h-[16px] w-[16px] shrink-0 text-[#A1A1AA]"
@@ -2088,7 +2088,7 @@ export function PlaybackModal({
                                     <span>{opt.label}</span>
                                     {selected && (
                                       <Check
-                                        className="h-[16px] w-[16px] shrink-0 text-[#1998F5]"
+                                        className="h-[16px] w-[16px] shrink-0 text-[#FFFFFF]"
                                         strokeWidth={2.2}
                                       />
                                     )}
@@ -2111,7 +2111,7 @@ export function PlaybackModal({
                             <button
                               type="button"
                               onClick={() => setSettingsView('main')}
-                              className="mb-1.5 flex h-[38px] w-full items-center gap-2 border-b border-white/[0.08] px-1 pb-2 text-left text-[14px] font-semibold text-[#F5F5F5] transition-colors hover:text-white max-lg:landscape:h-[34px] max-lg:landscape:text-[12.5px]"
+                              className="mb-1 flex h-[38px] w-full items-center gap-2 border-b border-white/[0.08] px-1.5 pb-1.5 text-left text-[13px] font-semibold text-[#F5F5F5] transition-colors hover:text-white max-lg:landscape:h-[34px] max-lg:landscape:text-[12.5px]"
                             >
                               <ChevronLeft
                                 className="h-[16px] w-[16px] shrink-0 text-[#A1A1AA]"
@@ -2135,7 +2135,7 @@ export function PlaybackModal({
                                     <span>{sp === 1 ? '1.0x (Normal)' : `${sp}x`}</span>
                                     {selected && (
                                       <Check
-                                        className="h-[16px] w-[16px] shrink-0 text-[#1998F5]"
+                                        className="h-[16px] w-[16px] shrink-0 text-[#FFFFFF]"
                                         strokeWidth={2.2}
                                       />
                                     )}
@@ -2158,7 +2158,7 @@ export function PlaybackModal({
                             <button
                               type="button"
                               onClick={() => setSettingsView('main')}
-                              className="mb-1.5 flex h-[38px] w-full items-center gap-2 border-b border-white/[0.08] px-1 pb-2 text-left text-[14px] font-semibold text-[#F5F5F5] transition-colors hover:text-white max-lg:landscape:h-[34px] max-lg:landscape:text-[12.5px]"
+                              className="mb-1 flex h-[38px] w-full items-center gap-2 border-b border-white/[0.08] px-1.5 pb-1.5 text-left text-[13px] font-semibold text-[#F5F5F5] transition-colors hover:text-white max-lg:landscape:h-[34px] max-lg:landscape:text-[12.5px]"
                             >
                               <ChevronLeft
                                 className="h-[16px] w-[16px] shrink-0 text-[#A1A1AA]"
@@ -2182,7 +2182,7 @@ export function PlaybackModal({
                                     <span>{lang}</span>
                                     {selected && (
                                       <Check
-                                        className="h-[16px] w-[16px] shrink-0 text-[#1998F5]"
+                                        className="h-[16px] w-[16px] shrink-0 text-[#FFFFFF]"
                                         strokeWidth={2.2}
                                       />
                                     )}
@@ -2205,7 +2205,7 @@ export function PlaybackModal({
                             <button
                               type="button"
                               onClick={() => setSettingsView('main')}
-                              className="mb-1.5 flex h-[38px] w-full items-center gap-2 border-b border-white/[0.08] px-1 pb-2 text-left text-[14px] font-semibold text-[#F5F5F5] transition-colors hover:text-white max-lg:landscape:h-[34px] max-lg:landscape:text-[12.5px]"
+                              className="mb-1 flex h-[38px] w-full items-center gap-2 border-b border-white/[0.08] px-1.5 pb-1.5 text-left text-[13px] font-semibold text-[#F5F5F5] transition-colors hover:text-white max-lg:landscape:h-[34px] max-lg:landscape:text-[12.5px]"
                             >
                               <ChevronLeft
                                 className="h-[16px] w-[16px] shrink-0 text-[#A1A1AA]"
@@ -2229,7 +2229,7 @@ export function PlaybackModal({
                                     <span>{track}</span>
                                     {selected && (
                                       <Check
-                                        className="h-[16px] w-[16px] shrink-0 text-[#1998F5]"
+                                        className="h-[16px] w-[16px] shrink-0 text-[#FFFFFF]"
                                         strokeWidth={2.2}
                                       />
                                     )}
@@ -2245,37 +2245,44 @@ export function PlaybackModal({
                 </AnimatePresence>
               </div>
 
-              {/* Picture-in-Picture Toggle */}
-              {isNativeVideo && (
-                <button
-                  type="button"
-                  onClick={togglePictureInPicture}
-                  aria-label="Picture in Picture"
-                  aria-pressed={isPip}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors sm:h-10 sm:w-10 ${
-                    isPip
-                      ? 'bg-white/15 text-[#1998F5]'
-                      : 'text-[#F5F5F5] hover:bg-white/10'
-                  }`}
-                >
-                  <PictureInPicture2 className="h-5 w-5 sm:h-[20px] sm:w-[20px]" strokeWidth={1.9} />
-                </button>
-              )}
+              {/* 4. Picture-in-Picture Toggle */}
+              <button
+                type="button"
+                onClick={togglePictureInPicture}
+                aria-label="Picture in Picture"
+                aria-pressed={isPip}
+                className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
+                  isPip
+                    ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
+                    : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
+                }`}
+              >
+                <PictureInPicture2
+                  className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                  strokeWidth={1.9}
+                />
+              </button>
 
-              {/* External Playback (Cast) Button + Anchored Compact Contextual Menu */}
+              {/* 5. External Playback (Cast) Button + Anchored Glassmorphism Contextual Menu */}
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setOpenPanel((prev) => (prev === 'cast' ? null : 'cast'))}
-                  aria-label="External playback options"
+                  onClick={() => {
+                    setSeasonDropdownOpen(false);
+                    setOpenPanel((prev) => (prev === 'cast' ? null : 'cast'));
+                  }}
+                  aria-label="External playback"
                   aria-expanded={openPanel === 'cast'}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors sm:h-10 sm:w-10 ${
+                  className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
                     openPanel === 'cast'
-                      ? 'bg-white/15 text-[#1998F5]'
-                      : 'text-[#F5F5F5] hover:bg-white/10'
+                      ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
+                      : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
                   }`}
                 >
-                  <Cast className="h-5 w-5 sm:h-[21px] sm:w-[21px]" strokeWidth={1.9} />
+                  <Cast
+                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                    strokeWidth={1.9}
+                  />
                 </button>
 
                 <AnimatePresence>
@@ -2288,7 +2295,7 @@ export function PlaybackModal({
                       transition={{ duration: 0.15, ease: 'easeOut' }}
                       role="menu"
                       aria-label="External Playback"
-                      className="absolute right-0 top-[calc(100%+8px)] z-40 max-h-[min(75dvh,calc(100dvh-76px))] w-[280px] max-w-[calc(100vw-24px)] origin-top-right overflow-y-auto overscroll-contain rounded-[12px] border border-[rgba(255,255,255,0.08)] bg-[rgba(20,23,28,0.94)] p-[12px] text-[#F5F5F5] backdrop-blur-[20px] max-lg:landscape:w-[240px] max-lg:landscape:p-[8px] max-sm:portrait:fixed max-sm:portrait:inset-x-3 max-sm:portrait:bottom-[max(12px,env(safe-area-inset-bottom))] max-sm:portrait:top-auto max-sm:portrait:w-auto max-sm:portrait:max-w-none max-sm:portrait:origin-bottom"
+                      className="ott-glass-surface ott-thin-scrollbar absolute right-0 top-[calc(100%+8px)] z-40 max-h-[min(75dvh,calc(100dvh-76px))] w-[280px] max-w-[calc(100vw-24px)] origin-top-right overflow-y-auto overscroll-contain rounded-[14px] p-[10px] text-[#F5F5F5] max-lg:landscape:w-[240px] max-lg:landscape:p-[8px] max-sm:portrait:fixed max-sm:portrait:inset-x-3 max-sm:portrait:bottom-[max(12px,env(safe-area-inset-bottom))] max-sm:portrait:top-auto max-sm:portrait:w-auto max-sm:portrait:max-w-none max-sm:portrait:origin-bottom"
                     >
                       <p className="mb-1 border-b border-white/[0.08] px-2 pb-1.5 text-[13px] font-semibold text-[#A1A1AA] max-lg:landscape:text-[12px]">
                         External Playback
@@ -2303,7 +2310,7 @@ export function PlaybackModal({
                           className="flex h-[40px] w-full items-center gap-2.5 rounded-[8px] px-2 text-[13px] font-medium text-[#F5F5F5] transition-colors hover:bg-white/[0.07] active:bg-white/[0.1] max-lg:landscape:h-[36px] max-lg:landscape:text-[12px]"
                         >
                           <ExternalLink
-                            className="h-[17px] w-[17px] shrink-0 text-[#1998F5] max-lg:landscape:h-[16px] max-lg:landscape:w-[16px]"
+                            className="h-[17px] w-[17px] shrink-0 text-[#FFFFFF] max-lg:landscape:h-[16px] max-lg:landscape:w-[16px]"
                             strokeWidth={1.9}
                           />
                           <span className="truncate">Open video URL in new tab</span>
@@ -2317,7 +2324,7 @@ export function PlaybackModal({
                           className="flex h-[40px] w-full items-center gap-2.5 rounded-[8px] px-2 text-[13px] font-medium text-[#F5F5F5] transition-colors hover:bg-white/[0.07] active:bg-white/[0.1] max-lg:landscape:h-[36px] max-lg:landscape:text-[12px]"
                         >
                           <Cast
-                            className="h-[17px] w-[17px] shrink-0 text-[#1998F5] max-lg:landscape:h-[16px] max-lg:landscape:w-[16px]"
+                            className="h-[17px] w-[17px] shrink-0 text-[#FFFFFF] max-lg:landscape:h-[16px] max-lg:landscape:w-[16px]"
                             strokeWidth={1.9}
                           />
                           <span className="truncate">Open player in new tab</span>
@@ -2328,24 +2335,307 @@ export function PlaybackModal({
                 </AnimatePresence>
               </div>
 
-              {/* Fullscreen Toggle */}
+              {/* 6. Fullscreen Toggle */}
               <button
                 type="button"
                 onClick={toggleFullscreen}
                 aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-                className="flex h-9 w-9 items-center justify-center rounded-full text-[#F5F5F5] transition-colors hover:bg-white/10 sm:h-10 sm:w-10"
+                aria-pressed={isFullscreen}
+                className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
+                  isFullscreen
+                    ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
+                    : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
+                }`}
               >
                 {isFullscreen ? (
-                  <Minimize2 className="h-5 w-5 sm:h-[21px] sm:w-[21px]" strokeWidth={1.9} />
+                  <Minimize2
+                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                    strokeWidth={1.9}
+                  />
                 ) : (
-                  <Maximize2 className="h-5 w-5 sm:h-[21px] sm:w-[21px]" strokeWidth={1.9} />
+                  <Maximize2
+                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                    strokeWidth={1.9}
+                  />
                 )}
               </button>
             </div>
           </div>
         )}
 
-        {/* LAYER 3A: Buffering Spinner (44px, 3px border, #1998F5 accent) */}
+        {/* Right-Aligned Episode Selector Side Drawer (Desktop & Mobile Landscape) / Portrait Bottom Sheet */}
+        <AnimatePresence>
+          {openPanel === 'episodes' && !isTrailer && onSelectEpisode && !isScreenLocked && (
+            <motion.aside
+              key="episodes-side-drawer"
+              role="dialog"
+              aria-label="Episodes"
+              initial={
+                prefersReducedMotion
+                  ? { opacity: 0 }
+                  : { x: '100%', opacity: 0 }
+              }
+              animate={{
+                x: 0,
+                opacity: 1,
+                transition: {
+                  duration: prefersReducedMotion ? 0.12 : 0.25,
+                  ease: [0.22, 1, 0.36, 1],
+                },
+              }}
+              exit={
+                prefersReducedMotion
+                  ? { opacity: 0, transition: { duration: 0.12 } }
+                  : {
+                      x: '100%',
+                      opacity: 0,
+                      transition: {
+                        duration: 0.18,
+                        ease: [0.22, 1, 0.36, 1],
+                      },
+                    }
+              }
+              onClick={(e) => e.stopPropagation()}
+              className="ott-glass-surface absolute bottom-[max(12px,env(safe-area-inset-bottom))] right-[max(12px,env(safe-area-inset-right))] top-[64px] z-40 flex w-[clamp(340px,30vw,420px)] flex-col overflow-hidden rounded-[16px] text-[#F5F5F5] will-change-[transform,opacity] max-lg:landscape:bottom-[max(8px,env(safe-area-inset-bottom))] max-lg:landscape:right-[max(8px,env(safe-area-inset-right))] max-lg:landscape:top-[52px] max-lg:landscape:w-[clamp(260px,38vw,340px)] max-sm:portrait:inset-x-0 max-sm:portrait:bottom-0 max-sm:portrait:right-0 max-sm:portrait:top-auto max-sm:portrait:h-[75dvh] max-sm:portrait:max-h-[75dvh] max-sm:portrait:w-full max-sm:portrait:rounded-b-none max-sm:portrait:rounded-t-[16px]"
+            >
+              {/* Sticky Episode Drawer Header */}
+              <div className="sticky top-0 z-10 shrink-0 border-b border-white/[0.08] px-3.5 pb-2.5 pt-3 max-lg:landscape:px-3 max-lg:landscape:pb-2 max-lg:landscape:pt-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
+                      Panchayat
+                    </p>
+                    <h2 className="text-[15px] font-semibold leading-tight text-[#F5F5F5] max-lg:landscape:text-[14px]">
+                      Episodes
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSeasonDropdownOpen(false);
+                      setOpenPanel(null);
+                    }}
+                    aria-label="Close episodes drawer"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#A1A1AA] transition-colors hover:bg-white/[0.08] hover:text-[#F5F5F5] active:scale-[0.90]"
+                  >
+                    <X className="h-[18px] w-[18px]" strokeWidth={2} />
+                  </button>
+                </div>
+
+                {/* Compact Season Selector Dropdown & Total Episode Count */}
+                <div className="mt-2.5 flex items-center justify-between gap-2 max-lg:landscape:mt-2">
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setSeasonDropdownOpen((prev) => !prev)}
+                      aria-haspopup="listbox"
+                      aria-expanded={seasonDropdownOpen}
+                      className="inline-flex h-[32px] items-center gap-2 rounded-[8px] border border-white/[0.12] bg-white/[0.06] px-2.5 text-[12.5px] font-semibold text-[#F5F5F5] transition-colors hover:border-white/[0.22] hover:bg-white/[0.1] max-lg:landscape:h-[28px] max-lg:landscape:text-[12px]"
+                    >
+                      <span>Season {selectorSeason}</span>
+                      <ChevronDown
+                        className={`h-[14px] w-[14px] text-[#A1A1AA] transition-transform duration-150 ${
+                          seasonDropdownOpen ? 'rotate-180 text-[#FFFFFF]' : ''
+                        }`}
+                        strokeWidth={2}
+                      />
+                    </button>
+
+                    <AnimatePresence>
+                      {seasonDropdownOpen && (
+                        <motion.div
+                          key="season-dropdown-list"
+                          initial={{ opacity: 0, scale: 0.97 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.97 }}
+                          transition={{ duration: 0.14, ease: 'easeOut' }}
+                          role="listbox"
+                          aria-label="Select Season"
+                          className="ott-glass-surface absolute left-0 top-[calc(100%+6px)] z-30 min-w-[148px] overflow-hidden rounded-[10px] p-1"
+                        >
+                          {SEASONS_DATA.map((s) => {
+                            const active = selectorSeason === s.seasonNumber;
+                            return (
+                              <button
+                                key={s.seasonNumber}
+                                type="button"
+                                role="option"
+                                aria-selected={active}
+                                onClick={() => {
+                                  setSelectorSeason(s.seasonNumber);
+                                  setSeasonDropdownOpen(false);
+                                }}
+                                className={`flex h-[32px] w-full items-center justify-between gap-2 rounded-[6px] px-2.5 text-left text-[12.5px] font-medium transition-colors max-lg:landscape:h-[28px] max-lg:landscape:text-[12px] ${
+                                  active
+                                    ? 'bg-white/[0.16] text-[#FFFFFF]'
+                                    : 'text-[#F5F5F5] hover:bg-white/[0.08]'
+                                }`}
+                              >
+                                <span>Season {s.seasonNumber}</span>
+                                {active && (
+                                  <Check className="h-3.5 w-3.5 shrink-0 text-[#FFFFFF]" strokeWidth={2.2} />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+
+                  <span className="text-[12px] font-medium text-[#A1A1AA] tabular-nums max-lg:landscape:text-[11.5px]">
+                    {activeSelectorSeasonObj.episodes.length} Episodes
+                  </span>
+                </div>
+              </div>
+
+              {/* Scrollable Episode Cards List */}
+              <div
+                onClick={() => {
+                  if (seasonDropdownOpen) setSeasonDropdownOpen(false);
+                }}
+                className="ott-thin-scrollbar flex-1 space-y-1.5 overflow-y-auto overscroll-contain p-2.5 pb-[max(12px,env(safe-area-inset-bottom))] max-lg:landscape:p-2"
+              >
+                {activeSelectorSeasonObj.episodes.map((ep) => {
+                  const isCurrent = !isTrailer && episode?.id === ep.id;
+                  const savedValue = savedProgressMap[ep.id];
+                  const isCompleted = !isCurrent && savedValue === -1;
+                  const savedSeconds =
+                    !isCurrent && typeof savedValue === 'number' && savedValue > 5
+                      ? savedValue
+                      : null;
+                  const cardProgressPct = isCurrent
+                    ? Math.max(2, progressPct)
+                    : isCompleted
+                      ? 100
+                      : savedSeconds
+                        ? Math.min(98, Math.max(4, (savedSeconds / Math.max(1, ep.durationSeconds)) * 100))
+                        : 0;
+                  const isLoadingThisCard = switchingEpisodeId === ep.id;
+
+                  return (
+                    <button
+                      key={ep.id}
+                      ref={isCurrent ? currentEpisodeCardRef : undefined}
+                      type="button"
+                      disabled={isSwitchingEpisode}
+                      onClick={() => handleSelectEpisodeFromMenu(ep)}
+                      className={`group/epcard flex w-full items-start gap-[8px] rounded-[10px] border p-[8px] text-left transition-colors duration-150 ${
+                        isCurrent
+                          ? 'border-white/35 bg-white/[0.10]'
+                          : 'border-transparent bg-transparent hover:border-white/[0.07] hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      {/* Left Landscape 16:9 Episode Thumbnail (128px desktop / 100px mobile landscape) */}
+                      <div className="relative aspect-video w-[128px] shrink-0 overflow-hidden rounded-[6px] bg-black/60 max-lg:landscape:w-[100px]">
+                        <Image
+                          src={ep.thumbnail}
+                          alt={`E${ep.number} ${ep.title}`}
+                          fill
+                          loading="lazy"
+                          sizes="130px"
+                          referrerPolicy="no-referrer"
+                          className="object-cover transition-transform duration-200 group-hover/epcard:scale-[1.03]"
+                        />
+
+                        {/* Subtle Dark Vignette for Badge & Progress Bar Contrast */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-black/20"
+                        />
+
+                        {/* Episode Number Chip on Top-Left of Thumbnail */}
+                        <span className="absolute left-1.5 top-1.5 rounded-[4px] bg-black/75 px-1.5 py-0.5 font-sans text-[10px] font-semibold leading-none text-[#F5F5F5] tabular-nums">
+                          E{ep.number}
+                        </span>
+
+                        {/* Completed Checkmark Badge or Switching Spinner */}
+                        {isLoadingThisCard ? (
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/55">
+                            <PrimeLoadingSpinner size={20} strokeWidth={5} label="Loading episode" />
+                          </span>
+                        ) : isCompleted ? (
+                          <span
+                            title="Completed"
+                            className="absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-white text-black"
+                          >
+                            <Check className="h-[11px] w-[11px]" strokeWidth={2.6} />
+                          </span>
+                        ) : null}
+
+                        {/* White Watch Progress Bar at Bottom of Thumbnail */}
+                        {cardProgressPct > 0 && (
+                          <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/25">
+                            <div
+                              className="h-full bg-[#FFFFFF]"
+                              style={{ width: `${cardProgressPct}%` }}
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Right Episode Metadata Column */}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-1.5">
+                          <p
+                            className={`line-clamp-2 text-[13.5px] font-semibold leading-snug max-lg:landscape:text-[13px] ${
+                              isCurrent ? 'text-[#FFFFFF]' : 'text-[#F5F5F5]'
+                            }`}
+                          >
+                            {ep.number}. {ep.title}
+                          </p>
+                        </div>
+
+                        {/* Duration + Currently Playing / Watched Status */}
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[#A1A1AA] max-lg:landscape:text-[11px]">
+                          {isCurrent ? (
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#FFFFFF]">
+                              {/* Small Animated Playing Indicator */}
+                              <span
+                                aria-hidden="true"
+                                className="inline-flex h-[10px] items-end gap-[1.5px]"
+                              >
+                                <span className="h-[5px] w-[2px] animate-pulse rounded-full bg-[#FFFFFF]" />
+                                <span className="h-[10px] w-[2px] animate-pulse rounded-full bg-[#FFFFFF]" />
+                                <span className="h-[7px] w-[2px] animate-pulse rounded-full bg-[#FFFFFF]" />
+                              </span>
+                              <span>Now Playing</span>
+                            </span>
+                          ) : isCompleted ? (
+                            <span className="inline-flex items-center gap-1 font-medium text-[#FFFFFF]">
+                              <Check className="h-3 w-3" strokeWidth={2.4} />
+                              <span>Watched</span>
+                            </span>
+                          ) : savedSeconds ? (
+                            <span className="font-medium text-[#F5F5F5] tabular-nums">
+                              {formatTime(savedSeconds)} / {ep.duration}
+                            </span>
+                          ) : null}
+
+                          {(!savedSeconds || isCurrent || isCompleted) && (
+                            <span className="tabular-nums">
+                              {ep.season === 5 ? 'Coming Soon' : ep.duration}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Short Episode Description */}
+                        {ep.synopsis && (
+                          <p className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-[#A1A1AA] max-lg:landscape:line-clamp-1 max-lg:landscape:text-[11px]">
+                            {ep.synopsis}
+                          </p>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
+
+        {/* LAYER 3A: Prime Video Circular Gradient Ring Loading Animation */}
         <AnimatePresence>
           {isBuffering && (
             <motion.div
@@ -2354,17 +2644,9 @@ export function PlaybackModal({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
-              role="status"
-              aria-live="polite"
-              aria-label="Buffering video"
-              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/15"
+              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/25"
             >
-              <motion.div
-                aria-hidden="true"
-                animate={{ rotate: 360 }}
-                transition={{ repeat: Infinity, duration: 0.8, ease: 'linear' }}
-                className="h-[44px] w-[44px] rounded-full border-[3px] border-white/15 border-r-[#1998F5] border-t-[#1998F5]"
-              />
+              <PrimeLoadingSpinner size={56} strokeWidth={4.5} label="Buffering video" />
             </motion.div>
           )}
         </AnimatePresence>
@@ -2380,10 +2662,10 @@ export function PlaybackModal({
               transition={{ duration: 0.15, ease: 'easeOut' }}
               role="status"
               aria-live="polite"
-              className="pointer-events-none absolute left-1/2 top-14 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-[rgba(255,255,255,0.08)] bg-[rgba(20,23,28,0.94)] px-3.5 py-1.5 text-xs font-bold tracking-wide text-[#F5F5F5] backdrop-blur-[20px] sm:top-16 sm:text-sm"
+              className="ott-glass-surface pointer-events-none absolute left-1/2 top-14 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold tracking-wide text-[#F5F5F5] sm:top-16 sm:text-sm"
             >
               <span className="tabular-nums">2x</span>
-              <FastForward className="h-3.5 w-3.5 fill-current text-[#1998F5] sm:h-4 sm:w-4" strokeWidth={2.2} />
+              <FastForward className="h-3.5 w-3.5 fill-current text-[#FFFFFF] sm:h-4 sm:w-4" strokeWidth={2.2} />
             </motion.div>
           )}
         </AnimatePresence>
@@ -2393,9 +2675,12 @@ export function PlaybackModal({
           <div
             className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-10 transition-opacity duration-150 sm:gap-16 ${
               (!isBuffering || backwardSeekAnim.active || forwardSeekAnim.active) &&
-              !openPanel &&
               !isHolding2x &&
-              (showControls || !isPlaying || backwardSeekAnim.active || forwardSeekAnim.active)
+              (showControls ||
+                !isPlaying ||
+                Boolean(openPanel) ||
+                backwardSeekAnim.active ||
+                forwardSeekAnim.active)
                 ? 'opacity-100'
                 : 'opacity-0'
             }`}
@@ -2452,7 +2737,7 @@ export function PlaybackModal({
                   triggerTenSecondSeek('backward');
                 }}
                 aria-label="Rewind 10 seconds"
-                className="pointer-events-auto relative flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-[2px] transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#1998F5] sm:h-14 sm:w-14"
+                className="pointer-events-auto relative flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-[2px] transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white sm:h-14 sm:w-14"
               >
                 <motion.span
                   key={`backward-press-${backwardSeekAnim.seq}`}
@@ -2493,7 +2778,7 @@ export function PlaybackModal({
                 togglePlayPause();
               }}
               aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="pointer-events-auto flex h-16 w-16 items-center justify-center rounded-full border border-white/35 bg-black/45 text-[#F5F5F5] backdrop-blur-[4px] transition-transform hover:scale-105 hover:bg-black/60 active:scale-95 focus-visible:outline-2 focus-visible:outline-[#1998F5] sm:h-[72px] sm:w-[72px]"
+              className="pointer-events-auto flex h-16 w-16 items-center justify-center rounded-full border border-white/35 bg-black/45 text-[#F5F5F5] backdrop-blur-[4px] transition-transform hover:scale-105 hover:bg-black/60 active:scale-95 focus-visible:outline-2 focus-visible:outline-white sm:h-[72px] sm:w-[72px]"
             >
               {isPlaying ? (
                 <Pause className="h-8 w-8 fill-current sm:h-9 sm:w-9" strokeWidth={1.6} />
@@ -2554,7 +2839,7 @@ export function PlaybackModal({
                   triggerTenSecondSeek('forward');
                 }}
                 aria-label="Forward 10 seconds"
-                className="pointer-events-auto relative flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-[2px] transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#1998F5] sm:h-14 sm:w-14"
+                className="pointer-events-auto relative flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-[2px] transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white sm:h-14 sm:w-14"
               >
                 <motion.span
                   key={`forward-press-${forwardSeekAnim.seq}`}
@@ -2600,15 +2885,13 @@ export function PlaybackModal({
           </div>
         )}
 
-        {/* LAYER 4: Bottom Scrubber & Transport Footer (plus contextual Skip Intro/Recap & Next Episode buttons 16px above) */}
+        {/* LAYER 4: Bottom Scrubber & Transport Footer (kept visible while a panel is open) */}
         {!isEmbedVideo && !isScreenLocked && (
           <div
             className={`absolute inset-x-0 bottom-0 z-10 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 transition-opacity duration-150 sm:px-8 sm:pb-5 ${
-              openPanel && openPanel !== 'url'
-                ? 'pointer-events-none opacity-0'
-                : showControls || !isPlaying
-                  ? 'opacity-100'
-                  : 'pointer-events-none opacity-0'
+              showControls || !isPlaying || Boolean(openPanel)
+                ? 'opacity-100'
+                : 'pointer-events-none opacity-0'
             }`}
           >
             {/* Contextual Skip Recap / Skip Intro Button (Bottom-Left, 16px above playback control area) */}
@@ -2628,9 +2911,9 @@ export function PlaybackModal({
                       e.stopPropagation();
                       seekTo(skipCue.targetTime);
                     }}
-                    className="inline-flex h-[36px] items-center gap-2 rounded-[8px] border border-[rgba(255,255,255,0.14)] bg-[rgba(20,23,28,0.94)] px-3.5 text-[13px] font-semibold text-[#F5F5F5] backdrop-blur-[20px] transition-colors hover:border-[#1998F5] hover:text-white max-lg:landscape:h-[32px] max-lg:landscape:px-3 max-lg:landscape:text-[12px]"
+                    className="inline-flex h-[36px] items-center gap-2 rounded-[8px] border border-[rgba(255,255,255,0.14)] bg-[rgba(20,23,28,0.94)] px-3.5 text-[13px] font-semibold text-[#F5F5F5] backdrop-blur-[20px] transition-colors hover:border-white hover:text-white max-lg:landscape:h-[32px] max-lg:landscape:px-3 max-lg:landscape:text-[12px]"
                   >
-                    <SkipForward className="h-[15px] w-[15px] shrink-0 text-[#1998F5]" strokeWidth={2} />
+                    <SkipForward className="h-[15px] w-[15px] shrink-0 text-[#FFFFFF]" strokeWidth={2} />
                     <span>{skipCue.label}</span>
                   </button>
                 </motion.div>
@@ -2669,9 +2952,9 @@ export function PlaybackModal({
                       handleGoToNextEpisode();
                     }}
                     aria-label={`Next Episode: S${nextEpisode.season} E${nextEpisode.number} ${nextEpisode.title}`}
-                    className="inline-flex h-[36px] items-center gap-2 rounded-[8px] bg-[#1998F5] px-3.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#1587db] active:bg-[#1278c4] disabled:cursor-not-allowed disabled:opacity-60 max-lg:landscape:h-[32px] max-lg:landscape:px-3 max-lg:landscape:text-[12px]"
+                    className="inline-flex h-[36px] items-center gap-2 rounded-[8px] bg-white px-3.5 text-[13px] font-semibold text-black transition-colors hover:bg-white/90 active:bg-white/80 disabled:cursor-not-allowed disabled:opacity-60 max-lg:landscape:h-[32px] max-lg:landscape:px-3 max-lg:landscape:text-[12px]"
                   >
-                    <SkipForward className="h-[15px] w-[15px] shrink-0 text-white" strokeWidth={2.1} />
+                    <SkipForward className="h-[15px] w-[15px] shrink-0 text-black" strokeWidth={2.1} />
                     <span className="whitespace-nowrap tabular-nums">
                       {autoPlayCountdown !== null && !autoPlayCancelled
                         ? `Next Episode in ${autoPlayCountdown}s`
@@ -2814,7 +3097,7 @@ export function PlaybackModal({
                   aria-label={`Playback speed ${effectiveSpeed}x`}
                   className={`rounded-[6px] border px-2 py-0.5 font-sans text-[12px] font-semibold tabular-nums transition-colors ${
                     isHolding2x
-                      ? 'border-[#1998F5] bg-[#1998F5]/20 text-[#1998F5]'
+                      ? 'border-white bg-white/20 text-white'
                       : 'border-white/40 text-[#F5F5F5] hover:border-white/75 hover:bg-white/[0.08]'
                   }`}
                 >
@@ -2846,7 +3129,7 @@ export function PlaybackModal({
                       setMuted(next === 0);
                     }}
                     aria-label="Volume"
-                    className="hidden h-1 w-16 cursor-pointer accent-[#1998F5] sm:group-hover/vol:block"
+                    className="hidden h-1 w-16 cursor-pointer accent-white sm:group-hover/vol:block"
                   />
                   <button
                     type="button"
