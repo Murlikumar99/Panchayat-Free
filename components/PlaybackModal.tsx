@@ -36,6 +36,7 @@ import {
   Unlock,
   PictureInPicture2,
   RefreshCw,
+  Keyboard,
 } from 'lucide-react';
 import {
   DEFAULT_VIDEO_URL,
@@ -189,8 +190,10 @@ export function PlaybackModal({
     | 'aspectRatio'
     | 'autoplay'
     | 'seekDuration'
+    | 'shortcuts'
   >('main');
   const [settingsSlideDir, setSettingsSlideDir] = useState<1 | -1>(1);
+  const lastNonOffSubtitleRef = useRef<string>('English [CC]');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isCssFullscreen, setIsCssFullscreen] = useState(false);
   const [isLandscapeOrientation, setIsLandscapeOrientation] = useState(false);
@@ -1082,7 +1085,13 @@ export function PlaybackModal({
       revealControls();
       return;
     }
-    // Double-tap / double-click gesture on left 30% (-10s) or right 30% (+10s)
+    if (openPanel) {
+      setSeasonDropdownOpen(false);
+      setOpenPanel(null);
+      revealControls();
+      return;
+    }
+    // Double-tap / double-click gesture on left 34% (-seekDuration) or right 34% (+seekDuration)
     const rect = stageRef.current?.getBoundingClientRect();
     const now = e.timeStamp;
     if (rect && rect.width > 0) {
@@ -1101,14 +1110,30 @@ export function PlaybackModal({
       }
       lastTapRef.current = { time: now, x: e.clientX };
     }
-    togglePlayPause();
+
+    // Single click/tap on the video surface toggles controls visibility without pausing playback
+    if (showControls && isPlaying) {
+      if (hideTimerRef.current) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+      setShowControls(false);
+    } else {
+      revealControls();
+    }
   };
 
   const handleStageTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    revealControls();
-    if (isScreenLocked || openPanel || isEmbedVideo || e.touches.length !== 1) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, a, input, [role="switch"], [data-timeline="true"]')) return;
+    if (target?.closest('button, a, input, [role="switch"], [data-timeline="true"]')) {
+      revealControls();
+      return;
+    }
+    if (isScreenLocked) {
+      revealControls();
+      return;
+    }
+    if (openPanel || isEmbedVideo || e.touches.length !== 1) return;
     const touch = e.touches[0];
     touchSwipeRef.current = {
       startX: touch.clientX,
@@ -1227,45 +1252,338 @@ export function PlaybackModal({
     }
   };
 
-  // Keyboard shortcuts
+  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const effectiveBufferedPct = isNativeVideo
+    ? Math.max(progressPct, bufferedPct)
+    : Math.min(100, progressPct + 14);
+
+  // Contextual Skip Recap / Skip Intro windows
+  const skipCue = useMemo<{ label: 'Skip Recap' | 'Skip Intro'; targetTime: number } | null>(() => {
+    if (isTrailer || !episode) return null;
+    const epNum = episode.number;
+    if (epNum > 1 && currentTime >= 5 && currentTime <= 38) {
+      return { label: 'Skip Recap', targetTime: 40 };
+    }
+    if (epNum === 1 && currentTime >= 8 && currentTime <= 55) {
+      return { label: 'Skip Intro', targetTime: 56 };
+    }
+    if (epNum > 1 && currentTime >= 42 && currentTime <= 88) {
+      return { label: 'Skip Intro', targetTime: 90 };
+    }
+    return null;
+  }, [currentTime, episode, isTrailer]);
+
+  // Show Next Episode button during the final 60 seconds or during post-playback countdown
+  const showNextEpisodeButton = Boolean(
+    !isTrailer &&
+      nextEpisode &&
+      nextEpisode.season !== 5 &&
+      onSelectEpisode &&
+      !isScreenLocked &&
+      ((duration > 0 && duration - currentTime <= 60 && currentTime > 0) ||
+        autoPlayCountdown !== null ||
+        (duration > 0 && currentTime >= duration - 0.5))
+  );
+
+  const activeSelectorSeasonObj = useMemo(
+    () =>
+      SEASONS_DATA.find((s) => s.seasonNumber === selectorSeason) ?? SEASONS_DATA[0],
+    [selectorSeason]
+  );
+
+  const isFullscreenOrLandscape =
+    isFullscreen || isCssFullscreen || (isLandscapeOrientation && !manualNormalMode);
+
+  const isEpisodesDrawerOpen =
+    isFullscreenOrLandscape &&
+    openPanel === 'episodes' &&
+    Boolean(onSelectEpisode) &&
+    !isScreenLocked;
+
+  const areControlsVisible =
+    showControls || !isPlaying || (Boolean(openPanel) && openPanel !== 'episodes');
+
+  const isCenterControlsVisible =
+    (!isBuffering || backwardSeekAnim.active || forwardSeekAnim.active) &&
+    !isHolding2x &&
+    openPanel !== 'settings' &&
+    (areControlsVisible || backwardSeekAnim.active || forwardSeekAnim.active);
+
+  const controlsOffsetStyle: React.CSSProperties = {
+    right: isEpisodesDrawerOpen ? 'var(--ott-controls-right-offset, 0px)' : '0px',
+    transition: prefersReducedMotion
+      ? 'none'
+      : isEpisodesDrawerOpen
+        ? 'right 350ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms ease, transform 250ms cubic-bezier(0.22, 1, 0.36, 1)'
+        : 'right 250ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms ease, transform 250ms cubic-bezier(0.22, 1, 0.36, 1)',
+  };
+
+  // Remember last active non-Off subtitle track for the 'C' keyboard shortcut toggle
+  useEffect(() => {
+    if (subtitle && subtitle !== 'Off') {
+      lastNonOffSubtitleRef.current = subtitle;
+    }
+  }, [subtitle]);
+
+  // Global keyboard shortcuts for playback, volume, fullscreen, modals, and accessibility
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
+      // Do not intercept browser/OS shortcuts with Ctrl, Cmd, or Alt
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+      const tagName = target?.tagName ?? '';
+      const isTextInput =
+        tagName === 'TEXTAREA' ||
+        tagName === 'SELECT' ||
+        target?.isContentEditable ||
+        (tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range');
+
+      if (isTextInput) {
+        if (e.key === 'Escape') {
+          target?.blur();
+        }
         return;
       }
+
+      // 1. Escape key: hierarchical modal, submenu, drawer, fullscreen, and player exit
       if (e.key === 'Escape') {
+        e.preventDefault();
         if (seasonDropdownOpen) {
           setSeasonDropdownOpen(false);
-        } else if (openPanel === 'episodes') {
+          return;
+        }
+        if (openPanel === 'settings' && settingsView !== 'main') {
+          setSettingsSlideDir(-1);
+          setSettingsView('main');
+          return;
+        }
+        if (openPanel === 'episodes') {
           closeEpisodesDrawer();
-        } else if (openPanel) {
+          return;
+        }
+        if (openPanel !== null) {
           setOpenPanel(null);
-        } else if (isCssFullscreen) {
-          setIsCssFullscreen(false);
-          setIsFullscreen(false);
-        } else if (!standalone) {
+          revealControls();
+          return;
+        }
+        if (isScreenLocked) {
+          revealControls();
+          showGesturePill('center', 'Controls Locked · Press Shift+L to Unlock');
+          return;
+        }
+        if (isFullscreenOrLandscape) {
+          toggleFullscreen();
+          return;
+        }
+        if (!standalone) {
           onClose();
         }
+        return;
       }
-      if (isScreenLocked) return;
-      if (e.key === ' ') {
+
+      // Allow Shift+L to lock/unlock screen controls even while locked
+      if (e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
-        togglePlayPause();
+        setIsScreenLocked((prev) => {
+          const next = !prev;
+          if (next) {
+            setOpenPanel(null);
+            setSeasonDropdownOpen(false);
+          }
+          showGesturePill('center', next ? 'Controls Locked' : 'Controls Unlocked');
+          return next;
+        });
+        revealControls();
+        return;
       }
-      if (e.key === 'ArrowLeft') {
+
+      if (isScreenLocked) {
+        revealControls();
+        return;
+      }
+
+      // When focus is on an interactive button/link inside a menu, let Space/Enter activate that button naturally
+      const isInteractiveControlFocused = Boolean(
+        target &&
+          (tagName === 'BUTTON' ||
+            tagName === 'A' ||
+            target.getAttribute('role') === 'menuitem' ||
+            target.getAttribute('role') === 'menuitemradio' ||
+            target.getAttribute('role') === 'switch')
+      );
+
+      // 2. Space or K: Play / Pause
+      if ((e.key === ' ' && !isInteractiveControlFocused) || e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const willPlay = !isPlaying;
+        togglePlayPause();
+        revealControls();
+        showGesturePill('center', willPlay ? 'Playing' : 'Paused');
+        return;
+      }
+
+      // 3. ArrowLeft or J: Rewind by configured seekDuration
+      if (e.key === 'ArrowLeft' || (!e.shiftKey && e.key.toLowerCase() === 'j')) {
         e.preventDefault();
         triggerTenSecondSeek('backward');
+        return;
       }
-      if (e.key === 'ArrowRight') {
+
+      // 4. ArrowRight or L: Fast-forward by configured seekDuration
+      if (e.key === 'ArrowRight' || (!e.shiftKey && e.key.toLowerCase() === 'l')) {
         e.preventDefault();
         triggerTenSecondSeek('forward');
+        return;
       }
-      if (e.key.toLowerCase() === 'm') {
-        setMuted((prev) => !prev);
+
+      // 5. ArrowUp / ArrowDown: Adjust volume by 5% when no modal/drawer list is open
+      if (!openPanel && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        const delta = e.key === 'ArrowUp' ? 0.05 : -0.05;
+        const baseVol = muted ? 0 : volume;
+        const nextVol = Math.max(0, Math.min(1, Math.round((baseVol + delta) * 20) / 20));
+        setVolume(nextVol);
+        setMuted(nextVol === 0);
+        revealControls();
+        showGesturePill(
+          'center',
+          nextVol === 0 ? 'Muted' : `Volume ${Math.round(nextVol * 100)}%`
+        );
+        return;
       }
-      if (e.key.toLowerCase() === 'f') {
+
+      // 6. M: Toggle Mute / Unmute
+      if (!e.shiftKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        setMuted((prev) => {
+          const nextMuted = !prev;
+          if (!nextMuted && volume === 0) {
+            setVolume(0.5);
+          }
+          showGesturePill(
+            'center',
+            nextMuted
+              ? 'Muted'
+              : `Volume ${Math.round((volume === 0 ? 0.5 : volume) * 100)}%`
+          );
+          return nextMuted;
+        });
+        revealControls();
+        return;
+      }
+
+      // 7. F: Toggle Fullscreen
+      if (!e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
         toggleFullscreen();
+        return;
+      }
+
+      // 8. C: Toggle Subtitles / Closed Captions
+      if (!e.shiftKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        const fallbackSub =
+          availableSubtitleOptions.find((opt) => opt === lastNonOffSubtitleRef.current) ||
+          availableSubtitleOptions.find((opt) => opt !== 'Off') ||
+          'English [CC]';
+        const nextSub = subtitle === 'Off' ? fallbackSub : 'Off';
+        setSubtitle(nextSub);
+        revealControls();
+        showGesturePill('center', `Subtitles: ${nextSub}`);
+        return;
+      }
+
+      // 9. P or I: Toggle Picture-in-Picture
+      if (!e.shiftKey && (e.key.toLowerCase() === 'p' || e.key.toLowerCase() === 'i')) {
+        e.preventDefault();
+        togglePictureInPicture();
+        return;
+      }
+
+      // 10. S: Skip Intro/Recap if active, otherwise toggle Settings drawer
+      if (!e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (skipCue && openPanel !== 'settings') {
+          seekTo(skipCue.targetTime);
+          showGesturePill('center', skipCue.label);
+          return;
+        }
+        setSettingsSlideDir(1);
+        setSettingsView('main');
+        setSeasonDropdownOpen(false);
+        setOpenPanel((prev) => (prev === 'settings' ? null : 'settings'));
+        return;
+      }
+
+      // 11. E: Toggle Episodes drawer (in fullscreen / landscape mode)
+      if (!e.shiftKey && e.key.toLowerCase() === 'e' && onSelectEpisode && isFullscreenOrLandscape) {
+        e.preventDefault();
+        if (episode?.season) setSelectorSeason(episode.season);
+        setSeasonDropdownOpen(false);
+        setDrawerSwipeOffset(0);
+        setSavedProgressMap(readAllSavedEpisodeProgress());
+        revealControls();
+        setOpenPanel((prev) => (prev === 'episodes' ? null : 'episodes'));
+        return;
+      }
+
+      // 12. N or Shift+N: Play Next Episode
+      if (e.key.toLowerCase() === 'n' && nextEpisode && nextEpisode.season !== 5 && onSelectEpisode) {
+        e.preventDefault();
+        handleGoToNextEpisode();
+        return;
+      }
+
+      // 13. < (Shift+,) and > (Shift+.): Decrease / Increase Playback Speed
+      if (e.key === '<' || e.key === '>') {
+        e.preventDefault();
+        const idx = SPEED_OPTIONS.indexOf(speed as (typeof SPEED_OPTIONS)[number]);
+        const currentIdx = idx >= 0 ? idx : 2;
+        const nextIdx =
+          e.key === '>'
+            ? Math.min(SPEED_OPTIONS.length - 1, currentIdx + 1)
+            : Math.max(0, currentIdx - 1);
+        const nextSpeed = SPEED_OPTIONS[nextIdx];
+        setSpeed(nextSpeed);
+        revealControls();
+        showGesturePill('center', `Speed: ${nextSpeed}x`);
+        return;
+      }
+
+      // 14. ? (Shift+/): Open Keyboard Shortcuts guide inside Settings drawer
+      if (e.key === '?') {
+        e.preventDefault();
+        setSettingsSlideDir(1);
+        setSettingsView('shortcuts');
+        setSeasonDropdownOpen(false);
+        setOpenPanel('settings');
+        return;
+      }
+
+      // 15. Home / End: Seek to beginning or end of video
+      if (!isEmbedVideo && e.key === 'Home') {
+        e.preventDefault();
+        seekTo(0);
+        revealControls();
+        showGesturePill('left', '0:00');
+        return;
+      }
+      if (!isEmbedVideo && e.key === 'End' && duration > 0) {
+        e.preventDefault();
+        seekTo(Math.max(0, duration - 2));
+        revealControls();
+        return;
+      }
+
+      // 16. Number keys 0-9: Jump to 0% - 90% of video duration
+      if (!isEmbedVideo && !e.shiftKey && e.key >= '0' && e.key <= '9' && duration > 0) {
+        e.preventDefault();
+        const pct = Number(e.key) * 10;
+        const targetTime = (pct / 100) * duration;
+        seekTo(targetTime);
+        revealControls();
+        showGesturePill('center', `${pct}% · ${formatTime(targetTime)}`);
       }
     };
     window.addEventListener('keydown', handleKey);
@@ -1379,66 +1697,6 @@ export function PlaybackModal({
     setDuration(defaultDuration);
     setIsPlaying(true);
     setOpenPanel(null);
-  };
-
-  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
-  const effectiveBufferedPct = isNativeVideo
-    ? Math.max(progressPct, bufferedPct)
-    : Math.min(100, progressPct + 14);
-
-  // Contextual Skip Recap / Skip Intro windows
-  const skipCue = useMemo<{ label: 'Skip Recap' | 'Skip Intro'; targetTime: number } | null>(() => {
-    if (isTrailer || !episode) return null;
-    const epNum = episode.number;
-    if (epNum > 1 && currentTime >= 5 && currentTime <= 38) {
-      return { label: 'Skip Recap', targetTime: 40 };
-    }
-    if (epNum === 1 && currentTime >= 8 && currentTime <= 55) {
-      return { label: 'Skip Intro', targetTime: 56 };
-    }
-    if (epNum > 1 && currentTime >= 42 && currentTime <= 88) {
-      return { label: 'Skip Intro', targetTime: 90 };
-    }
-    return null;
-  }, [currentTime, episode, isTrailer]);
-
-  // Show Next Episode button during the final 60 seconds or during post-playback countdown
-  const showNextEpisodeButton = Boolean(
-    !isTrailer &&
-      nextEpisode &&
-      nextEpisode.season !== 5 &&
-      onSelectEpisode &&
-      !isScreenLocked &&
-      ((duration > 0 && duration - currentTime <= 60 && currentTime > 0) ||
-        autoPlayCountdown !== null ||
-        (duration > 0 && currentTime >= duration - 0.5))
-  );
-
-  const activeSelectorSeasonObj = useMemo(
-    () =>
-      SEASONS_DATA.find((s) => s.seasonNumber === selectorSeason) ?? SEASONS_DATA[0],
-    [selectorSeason]
-  );
-
-  const isFullscreenOrLandscape =
-    isFullscreen || isCssFullscreen || (isLandscapeOrientation && !manualNormalMode);
-
-  const isEpisodesDrawerOpen =
-    isFullscreenOrLandscape &&
-    openPanel === 'episodes' &&
-    Boolean(onSelectEpisode) &&
-    !isScreenLocked;
-
-  const areControlsVisible =
-    showControls || !isPlaying || (Boolean(openPanel) && openPanel !== 'episodes');
-
-  const controlsOffsetStyle: React.CSSProperties = {
-    right: isEpisodesDrawerOpen ? 'var(--ott-controls-right-offset, 0px)' : '0px',
-    transition: prefersReducedMotion
-      ? 'none'
-      : isEpisodesDrawerOpen
-        ? 'right 350ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms ease, transform 250ms cubic-bezier(0.22, 1, 0.36, 1)'
-        : 'right 250ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms ease, transform 250ms cubic-bezier(0.22, 1, 0.36, 1)',
   };
 
   return (
@@ -1625,7 +1883,9 @@ export function PlaybackModal({
       {/* Main Full-Bleed Video Theater Canvas */}
       <div
         ref={stageRef}
-        onMouseMove={revealControls}
+        onPointerMove={(e) => {
+          if (e.pointerType === 'mouse') revealControls();
+        }}
         onTouchStart={handleStageTouchStart}
         onTouchMove={handleStageTouchMove}
         onTouchEnd={handleStageTouchEnd}
@@ -2815,6 +3075,7 @@ export function PlaybackModal({
                       {settingsView === 'aspectRatio' && 'Aspect Ratio'}
                       {settingsView === 'autoplay' && 'Autoplay'}
                       {settingsView === 'seekDuration' && 'Seek Duration'}
+                      {settingsView === 'shortcuts' && 'Keyboard Shortcuts'}
                     </h2>
                   </div>
 
@@ -3039,6 +3300,32 @@ export function PlaybackModal({
                           <div className="flex shrink-0 items-center gap-1.5 text-[#A1A1AA]">
                             <span className="text-[13px] tabular-nums max-lg:landscape:text-[12px]">
                               {seekDuration} seconds
+                            </span>
+                            <ChevronRight className="h-[15px] w-[15px] text-[#A1A1AA]" strokeWidth={2} />
+                          </div>
+                        </button>
+
+                        {/* 8. Keyboard Shortcuts */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSettingsSlideDir(1);
+                            setSettingsView('shortcuts');
+                          }}
+                          className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-[11px] px-3 py-2 text-left transition-all duration-150 hover:bg-white/[0.07] active:scale-[0.99] active:bg-white/[0.11] max-lg:landscape:min-h-[38px] max-lg:landscape:py-1.5"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <Keyboard
+                              className="h-[18px] w-[18px] shrink-0 text-[#A1A1AA]"
+                              strokeWidth={1.85}
+                            />
+                            <span className="truncate text-[13.5px] font-medium text-[#F5F5F5] max-lg:landscape:text-[12.5px]">
+                              Keyboard Shortcuts
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5 text-[#A1A1AA]">
+                            <span className="rounded-[5px] border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-[#E4E4E7]">
+                              ?
                             </span>
                             <ChevronRight className="h-[15px] w-[15px] text-[#A1A1AA]" strokeWidth={2} />
                           </div>
@@ -3520,6 +3807,77 @@ export function PlaybackModal({
                         })}
                       </motion.div>
                     )}
+
+                    {/* Submenu 8: Keyboard Shortcuts Reference */}
+                    {settingsView === 'shortcuts' && (
+                      <motion.div
+                        key="settings-view-shortcuts"
+                        custom={settingsSlideDir}
+                        initial={
+                          prefersReducedMotion
+                            ? { opacity: 0 }
+                            : { opacity: 0, x: 28 }
+                        }
+                        animate={{
+                          opacity: 1,
+                          x: 0,
+                          transition: {
+                            duration: prefersReducedMotion ? 0.12 : 0.24,
+                            ease: [0.22, 1, 0.36, 1],
+                          },
+                        }}
+                        exit={
+                          prefersReducedMotion
+                            ? { opacity: 0 }
+                            : {
+                                opacity: 0,
+                                x: 28,
+                                transition: {
+                                  duration: 0.18,
+                                  ease: [0.22, 1, 0.36, 1],
+                                },
+                              }
+                        }
+                        className="divide-y divide-white/[0.06] px-1"
+                      >
+                        {(
+                          [
+                            { action: 'Play / Pause', keys: ['Space', 'K'] },
+                            { action: `Rewind ${seekDuration}s`, keys: ['←', 'J'] },
+                            { action: `Fast-Forward ${seekDuration}s`, keys: ['→', 'L'] },
+                            { action: 'Volume Up / Down', keys: ['↑', '↓'] },
+                            { action: 'Mute / Unmute', keys: ['M'] },
+                            { action: 'Fullscreen / Exit', keys: ['F'] },
+                            { action: 'Subtitles (CC)', keys: ['C'] },
+                            { action: 'Settings / Skip Cue', keys: ['S'] },
+                            { action: 'Episodes Drawer', keys: ['E'] },
+                            { action: 'Next Episode', keys: ['N'] },
+                            { action: 'Picture-in-Picture', keys: ['P'] },
+                            { action: 'Playback Speed - / +', keys: ['<', '>'] },
+                            { action: 'Seek 0% – 90%', keys: ['0 – 9'] },
+                            { action: 'Lock / Unlock Controls', keys: ['Shift + L'] },
+                            { action: 'Close Modal / Exit', keys: ['Esc'] },
+                          ] as const
+                        ).map((item) => (
+                          <div
+                            key={item.action}
+                            className="flex min-h-[38px] items-center justify-between gap-3 px-2.5 py-1.5 text-[13px] max-lg:landscape:min-h-[34px] max-lg:landscape:text-[12px]"
+                          >
+                            <span className="font-medium text-[#F5F5F5]">{item.action}</span>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {item.keys.map((k) => (
+                                <kbd
+                                  key={k}
+                                  className="inline-flex min-w-[26px] items-center justify-center rounded-[6px] border border-white/15 bg-white/[0.08] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#FFFFFF]"
+                                >
+                                  {k}
+                                </kbd>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </motion.div>
+                    )}
                   </AnimatePresence>
                 </div>
               </motion.div>
@@ -3572,12 +3930,7 @@ export function PlaybackModal({
                 ? 'gap-10 sm:gap-16'
                 : 'gap-7 sm:gap-12'
             } ${
-              (!isBuffering || backwardSeekAnim.active || forwardSeekAnim.active) &&
-              !isHolding2x &&
-              openPanel !== 'settings' &&
-              (areControlsVisible ||
-                backwardSeekAnim.active ||
-                forwardSeekAnim.active)
+              isCenterControlsVisible
                 ? 'scale-100 opacity-100'
                 : 'scale-[0.98] opacity-0'
             }`}
@@ -3629,14 +3982,15 @@ export function PlaybackModal({
 
               <button
                 type="button"
-                disabled={openPanel === 'settings'}
+                disabled={!isCenterControlsVisible}
+                tabIndex={isCenterControlsVisible ? 0 : -1}
                 onClick={(e) => {
                   e.stopPropagation();
                   triggerTenSecondSeek('backward');
                 }}
                 aria-label={`Rewind ${seekDuration} seconds`}
                 className={`${
-                  openPanel === 'settings' ? 'pointer-events-none' : 'pointer-events-auto'
+                  isCenterControlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
                 } relative flex items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-[2px] transition-[width,height,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white ${
                   isFullscreenOrLandscape
                     ? 'h-12 w-12 sm:h-14 sm:w-14'
@@ -3690,14 +4044,15 @@ export function PlaybackModal({
             {/* Translucent Circular Pause / Play Button */}
             <button
               type="button"
-              disabled={openPanel === 'settings'}
+              disabled={!isCenterControlsVisible}
+              tabIndex={isCenterControlsVisible ? 0 : -1}
               onClick={(e) => {
                 e.stopPropagation();
                 togglePlayPause();
               }}
               aria-label={isPlaying ? 'Pause' : 'Play'}
               className={`${
-                openPanel === 'settings' ? 'pointer-events-none' : 'pointer-events-auto'
+                isCenterControlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
               } flex items-center justify-center rounded-full border border-white/35 bg-black/45 text-[#F5F5F5] backdrop-blur-[4px] transition-[width,height,transform,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-105 hover:bg-black/60 active:scale-95 focus-visible:outline-2 focus-visible:outline-white ${
                 isFullscreenOrLandscape
                   ? 'h-16 w-16 sm:h-[72px] sm:w-[72px]'
@@ -3772,14 +4127,15 @@ export function PlaybackModal({
 
               <button
                 type="button"
-                disabled={openPanel === 'settings'}
+                disabled={!isCenterControlsVisible}
+                tabIndex={isCenterControlsVisible ? 0 : -1}
                 onClick={(e) => {
                   e.stopPropagation();
                   triggerTenSecondSeek('forward');
                 }}
                 aria-label={`Forward ${seekDuration} seconds`}
                 className={`${
-                  openPanel === 'settings' ? 'pointer-events-none' : 'pointer-events-auto'
+                  isCenterControlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
                 } relative flex items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-[2px] transition-[width,height,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white ${
                   isFullscreenOrLandscape
                     ? 'h-12 w-12 sm:h-14 sm:w-14'
