@@ -15,9 +15,7 @@ import {
   Cast,
   Maximize2,
   Minimize2,
-  Search,
   Download,
-  User,
   ExternalLink,
   Link2,
   Check,
@@ -46,7 +44,6 @@ import {
   type EpisodeItem,
 } from '@/lib/panchayat-data';
 import { parseVideoUrl } from '@/lib/video-url';
-import { PrimeVectorIcon } from '@/components/PrimeVectorIcon';
 import { PrimeLoadingSpinner } from '@/components/PrimeLoadingSpinner';
 
 interface PlaybackModalProps {
@@ -84,7 +81,6 @@ const ASPECT_RATIO_OPTIONS = [
   'Stretch',
 ] as const;
 const SEEK_DURATION_OPTIONS = [5, 10, 15, 30] as const;
-const TOP_NAV_LINKS = ['Home', 'Movies', 'TV Shows', 'Sports', 'Live TV'] as const;
 
 function formatTime(totalSeconds: number): string {
   if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return '0:00';
@@ -1710,119 +1706,6 @@ export function PlaybackModal({
       aria-label={`Panchayat - ${episodeLabel}`}
       className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-black text-[#F5F5F5]"
     >
-      {/* Top Prime Video Website Navigation Header (Automatically hidden in Fullscreen / Landscape mode with 250ms fade & slide) */}
-      <AnimatePresence initial={false}>
-        {!isFullscreenOrLandscape && (
-          <motion.header
-            key="player-site-nav-header"
-            initial={
-              prefersReducedMotion
-                ? { opacity: 0 }
-                : { opacity: 0, y: -14 }
-            }
-            animate={{ opacity: 1, y: 0 }}
-            exit={
-              prefersReducedMotion
-                ? { opacity: 0 }
-                : { opacity: 0, y: -14 }
-            }
-            transition={{
-              duration: prefersReducedMotion ? 0.12 : 0.25,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            className="relative z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-black px-4 sm:h-16 sm:px-7 will-change-[transform,opacity]"
-          >
-            <div className="flex items-center gap-7">
-              {/* "amazon prime" Brand Lockup */}
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex items-baseline gap-1.5 focus-visible:outline-2 focus-visible:outline-white"
-              >
-                <span className="relative inline-flex flex-col items-center leading-none">
-                  <span className="font-display text-[19px] font-bold tracking-tight text-white sm:text-[21px]">
-                    amazon
-                  </span>
-                  <PrimeVectorIcon
-                    iconId="prime-smile-arc"
-                    size={46}
-                    color="#FFFFFF"
-                    className="mt-0.5 h-[11px] w-[46px]"
-                  />
-                </span>
-                <span className="font-display text-[19px] font-bold tracking-tight text-white sm:text-[21px]">
-                  prime
-                </span>
-              </button>
-
-              {/* Desktop Navigation Links */}
-              <nav aria-label="Player Navigation" className="hidden items-center gap-6 md:flex">
-                {TOP_NAV_LINKS.map((label) => (
-                  <button
-                    key={label}
-                    type="button"
-                    onClick={onClose}
-                    className={`whitespace-nowrap text-[14px] font-medium transition-colors ${
-                      label === 'TV Shows'
-                        ? 'font-semibold text-white'
-                        : 'text-[#cfd8e3] hover:text-white'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </nav>
-            </div>
-
-            {/* Right Utility Icons: Search/URL, Download/Open Video URL in New Tab, Profile */}
-            <div className="flex items-center gap-2 sm:gap-4">
-              <button
-                type="button"
-                onClick={() => setOpenPanel((prev) => (prev === 'url' ? null : 'url'))}
-                aria-label="Load any video URL"
-                title="Load any video URL (MP4, M3U8, YouTube, Vimeo, Drive, R2)"
-                className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
-                  openPanel === 'url'
-                    ? 'bg-white/20 text-white'
-                    : 'text-white hover:bg-white/10'
-                }`}
-              >
-                <Search className="h-5 w-5" strokeWidth={2} />
-              </button>
-
-              {(episode?.downloadUrl || parsedSource.safeUrl) && (
-                <a
-                  href={episode?.downloadUrl || parsedSource.safeUrl!}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download
-                  aria-label="Download episode video"
-                  title={
-                    episode?.fileSize
-                      ? `Download 1080p (${episode.fileSize})`
-                      : parsedSource.fileName
-                        ? `Download ${parsedSource.fileName}`
-                        : 'Download video'
-                  }
-                  className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10"
-                >
-                  <Download className="h-5 w-5" strokeWidth={2} />
-                </a>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setOpenPanel((prev) => (prev === 'settings' ? null : 'settings'))}
-                aria-label="Player settings and profile"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-b from-[#6e7f91] to-[#34404e] text-[#dbe5f0] ring-1 ring-white/20 transition-opacity hover:opacity-90"
-              >
-                <User className="h-5 w-5 fill-current" strokeWidth={1.8} />
-              </button>
-            </div>
-          </motion.header>
-        )}
-      </AnimatePresence>
-
       {/* Expandable Universal Video URL Loader Bar */}
       {openPanel === 'url' && !isScreenLocked && (
         <div className="relative z-30 border-b border-white/[0.08] bg-[#14171c] px-4 py-3 sm:px-7">
@@ -2848,8 +2731,15 @@ export function PlaybackModal({
                       const isLoadingThisCard = switchingEpisodeId === ep.id;
 
                       return (
-                        <motion.button
+                        <div
                           key={ep.id}
+                          className={`group/epcard flex w-full items-start gap-1 rounded-[10px] border transition-[background-color,border-color,opacity] duration-150 ease-out ${
+                            isCurrent || isLoadingThisCard
+                              ? 'border-[rgba(255,255,255,0.16)] bg-white/[0.09]'
+                              : 'border-transparent bg-transparent hover:bg-white/[0.05]'
+                          }`}
+                        >
+                        <motion.button
                           ref={isCurrent ? currentEpisodeCardRef : undefined}
                           type="button"
                           disabled={isSwitchingEpisode}
@@ -2868,11 +2758,7 @@ export function PlaybackModal({
                             },
                           }}
                           onClick={() => handleSelectEpisodeFromMenu(ep)}
-                          className={`group/epcard flex w-full items-start gap-3 rounded-[10px] border p-2 text-left transition-[background-color,border-color,opacity] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:gap-2.5 max-lg:landscape:p-1.5 ${
-                            isCurrent || isLoadingThisCard
-                              ? 'border-[rgba(255,255,255,0.16)] bg-white/[0.09]'
-                              : 'border-transparent bg-transparent hover:bg-white/[0.05] active:bg-white/[0.11]'
-                          }`}
+                          className="flex min-w-0 flex-1 items-start gap-3 rounded-[10px] p-2 text-left focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:gap-2.5 max-lg:landscape:p-1.5"
                         >
                           {/* 16:9 Landscape Thumbnail with 8px Corner Radius */}
                           <div className="relative aspect-video w-[132px] shrink-0 overflow-hidden rounded-[8px] bg-black/70 max-lg:landscape:w-[104px]">
@@ -2928,9 +2814,9 @@ export function PlaybackModal({
 
                           {/* Right Episode Metadata Column */}
                           <div className="min-w-0 flex-1 py-0.5">
-                            {/* Episode Number and Title */}
+                            {/* Episode Number and Full Title */}
                             <p
-                              className={`line-clamp-1 text-[13.5px] font-semibold leading-snug max-lg:landscape:text-[12.5px] ${
+                              className={`break-words text-[13.5px] font-semibold leading-snug max-lg:landscape:text-[12.5px] ${
                                 isCurrent ? 'text-[#FFFFFF]' : 'text-[#F5F5F5]'
                               }`}
                             >
@@ -2983,6 +2869,34 @@ export function PlaybackModal({
                             )}
                           </div>
                         </motion.button>
+                        {ep.season === 5 ? (
+                          <button
+                            type="button"
+                            onClick={() => handleSelectEpisodeFromMenu(ep)}
+                            aria-label={`Download ${ep.number}. ${ep.title} (Coming Soon)`}
+                            title="Coming Soon - Releases Dec 3, 2026"
+                            className="mt-2 mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#A1A1AA] transition-colors hover:bg-white/[0.1] hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+                          >
+                            <Download className="h-4 w-4" strokeWidth={2} />
+                          </button>
+                        ) : (
+                          <a
+                            href={ep.downloadUrl ?? ep.videoUrl ?? DEFAULT_VIDEO_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download
+                            aria-label={`Download ${ep.number}. ${ep.title}`}
+                            title={
+                              ep.fileSize
+                                ? `Download 1080p (${ep.fileSize})`
+                                : 'Download 1080p'
+                            }
+                            className="mt-2 mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#E4E4E7] transition-colors hover:bg-white/[0.1] hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+                          >
+                            <Download className="h-4 w-4" strokeWidth={2} />
+                          </a>
+                        )}
+                        </div>
                       );
                     })}
                   </motion.div>

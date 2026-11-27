@@ -253,7 +253,7 @@ export function ContentTabsSection({
                             if (isSeason5) e.stopPropagation();
                             onPlayEpisode(ep);
                           }}
-                          className="line-clamp-1 text-left font-display text-[15.5px] font-bold leading-snug text-white transition-colors hover:text-[#66b8ff] sm:text-[16.5px]"
+                          className="break-words text-left font-display text-[15.5px] font-bold leading-snug text-white transition-colors hover:text-[#66b8ff] sm:text-[16.5px]"
                         >
                           {ep.number}. {ep.title}
                         </button>
@@ -302,20 +302,55 @@ export function ContentTabsSection({
                         </p>
                       </div>
 
-                      {/* Right 3-Dot More Options Trigger */}
+                      {/* Right Download Icon + 3-Dot More Options Trigger */}
                       <div
-                        className="relative shrink-0"
+                        className="relative flex shrink-0 items-center gap-0.5 sm:gap-1"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        {isSeason5 ? (
+                          <button
+                            type="button"
+                            onClick={() => onToggleDownloadEpisode(ep.id)}
+                            aria-label={`Download ${ep.number}. ${ep.title} (Coming Soon)`}
+                            title="Coming Soon - Releases Dec 3, 2026"
+                            className="flex h-9 w-9 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
+                          >
+                            <Download className="h-[19px] w-[19px]" strokeWidth={2} />
+                          </button>
+                        ) : (
+                          <a
+                            href={ep.downloadUrl ?? ep.videoUrl ?? DEFAULT_VIDEO_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download
+                            onClick={() => {
+                              if (!isDownloaded) {
+                                onToggleDownloadEpisode(ep.id);
+                              }
+                            }}
+                            aria-label={`Download ${ep.number}. ${ep.title}`}
+                            title={
+                              ep.fileSize
+                                ? `Download 1080p (${ep.fileSize})`
+                                : 'Download 1080p'
+                            }
+                            className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#1a98ff] ${
+                              isDownloaded ? 'text-[#2de08d]' : 'text-white'
+                            }`}
+                          >
+                            <Download className="h-[19px] w-[19px]" strokeWidth={2} />
+                          </a>
+                        )}
+
                         <button
                           type="button"
                           onClick={() =>
                             setOpenMenuEpisodeId((prev) => (prev === ep.id ? null : ep.id))
                           }
                           aria-label={`Episode ${ep.number} options`}
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-[#9aa5b1] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
+                          className="flex h-9 w-9 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
                         >
-                          <MoreVertical className="h-4 w-4" strokeWidth={2} />
+                          <MoreVertical className="h-[19px] w-[19px]" strokeWidth={2} />
                         </button>
 
                         {menuOpen && (
@@ -478,7 +513,7 @@ export function ContentTabsSection({
                     </span>
                   )}
                   <div className="absolute inset-x-3 bottom-3">
-                    <p className="truncate font-display text-sm font-bold text-white">
+                    <p className="font-display text-sm font-bold leading-snug text-white">
                       {item.title}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#c8d2dc] tabular-nums">
