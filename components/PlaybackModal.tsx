@@ -230,6 +230,15 @@ export function PlaybackModal({
   const videoRef = useRef<HTMLVideoElement>(null);
   const timelineTrackRef = useRef<HTMLDivElement>(null);
   const currentEpisodeCardRef = useRef<HTMLButtonElement>(null);
+  const episodeListScrollRef = useRef<HTMLDivElement>(null);
+  const switchingLockRef = useRef(false);
+  const switchUnlockTimerRef = useRef<number | null>(null);
+  const drawerSwipeRef = useRef<{
+    startX: number;
+    startY: number;
+    swiping: boolean;
+  } | null>(null);
+  const [drawerSwipeOffset, setDrawerSwipeOffset] = useState(0);
   const hideTimerRef = useRef<number | null>(null);
   const bufferTimerRef = useRef<number | null>(null);
   const holdTimerRef = useRef<number | null>(null);
@@ -299,13 +308,19 @@ export function PlaybackModal({
   // Automatically scroll the currently playing episode into view when opening the episode drawer
   useEffect(() => {
     if (openPanel !== 'episodes') return;
+    let rafId = 0;
     const timer = window.setTimeout(() => {
-      currentEpisodeCardRef.current?.scrollIntoView({
-        block: 'nearest',
-        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      rafId = window.requestAnimationFrame(() => {
+        currentEpisodeCardRef.current?.scrollIntoView({
+          block: 'center',
+          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        });
       });
-    }, 80);
-    return () => window.clearTimeout(timer);
+    }, 90);
+    return () => {
+      window.clearTimeout(timer);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [openPanel, selectorSeason, prefersReducedMotion]);
 
   // Persist user playback preferences across episode switches and sessions
@@ -363,6 +378,11 @@ export function PlaybackModal({
       saved && saved > 5 && saved < nextDuration - 15 ? saved : 0;
 
     const timer = window.setTimeout(() => {
+      switchingLockRef.current = false;
+      if (switchUnlockTimerRef.current) {
+        window.clearTimeout(switchUnlockTimerRef.current);
+        switchUnlockTimerRef.current = null;
+      }
       pendingResumeTimeRef.current = resumeTarget > 0 ? resumeTarget : null;
       latestTimeRef.current = resumeTarget;
       setActiveUrl(resolvedInitialUrl);
@@ -481,10 +501,66 @@ export function PlaybackModal({
     if (hideTimerRef.current) {
       window.clearTimeout(hideTimerRef.current);
     }
-    if (isPlaying && !openPanel) {
+    if (isPlaying && (!openPanel || openPanel === 'episodes')) {
       hideTimerRef.current = window.setTimeout(() => {
         setShowControls(false);
-      }, 3600);
+      }, 3800);
+    }
+  };
+
+  const closeEpisodesDrawer = () => {
+    setSeasonDropdownOpen(false);
+    setDrawerSwipeOffset(0);
+    setOpenPanel(null);
+    revealControls();
+  };
+
+  const handleDrawerTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    drawerSwipeRef.current = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      swiping: false,
+    };
+  };
+
+  const handleDrawerTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    const swipe = drawerSwipeRef.current;
+    if (!swipe || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - swipe.startX;
+    const dy = touch.clientY - swipe.startY;
+
+    if (!swipe.swiping) {
+      if (dx > 14 && dx > Math.abs(dy) * 1.35) {
+        swipe.swiping = true;
+      } else if (Math.abs(dy) > 16) {
+        drawerSwipeRef.current = null;
+        return;
+      } else {
+        return;
+      }
+    }
+
+    if (dx > 0) {
+      setDrawerSwipeOffset(dx);
+    }
+  };
+
+  const handleDrawerTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    const swipe = drawerSwipeRef.current;
+    drawerSwipeRef.current = null;
+    if (!swipe || !swipe.swiping || e.changedTouches.length === 0) {
+      setDrawerSwipeOffset(0);
+      return;
+    }
+    const touch = e.changedTouches[0];
+    const dx = touch.clientX - swipe.startX;
+    if (dx > 64) {
+      closeEpisodesDrawer();
+    } else {
+      setDrawerSwipeOffset(0);
     }
   };
 
@@ -691,9 +767,16 @@ export function PlaybackModal({
   }, [episode, isTrailer]);
 
   const handleGoToNextEpisode = () => {
-    if (!nextEpisode || nextEpisode.season === 5 || !onSelectEpisode || isSwitchingEpisode) {
+    if (
+      !nextEpisode ||
+      nextEpisode.season === 5 ||
+      !onSelectEpisode ||
+      isSwitchingEpisode ||
+      switchingLockRef.current
+    ) {
       return;
     }
+    switchingLockRef.current = true;
     if (episode?.id && !isTrailer) {
       const updated = writeSavedEpisodeProgress(episode.id, duration, duration);
       setSavedProgressMap(updated);
@@ -702,6 +785,14 @@ export function PlaybackModal({
     setSwitchingEpisodeId(nextEpisode.id);
     setAutoPlayCountdown(null);
     setAutoPlayCancelled(false);
+    if (switchUnlockTimerRef.current) {
+      window.clearTimeout(switchUnlockTimerRef.current);
+    }
+    switchUnlockTimerRef.current = window.setTimeout(() => {
+      switchingLockRef.current = false;
+      setIsSwitchingEpisode(false);
+      setSwitchingEpisodeId(null);
+    }, 900);
     onSelectEpisode(nextEpisode);
   };
 
@@ -711,12 +802,12 @@ export function PlaybackModal({
       window.setTimeout(() => setComingSoonNotice(null), 3200);
       return;
     }
-    if (!onSelectEpisode || isSwitchingEpisode) return;
-    if (episode?.id && targetEp.id === episode.id) {
-      setSeasonDropdownOpen(false);
-      setOpenPanel(null);
+    if (!onSelectEpisode || isSwitchingEpisode || switchingLockRef.current) return;
+    if (!isTrailer && episode?.id && targetEp.id === episode.id) {
+      closeEpisodesDrawer();
       return;
     }
+    switchingLockRef.current = true;
     if (episode?.id && !isTrailer && latestTimeRef.current > 5) {
       const updated = writeSavedEpisodeProgress(episode.id, latestTimeRef.current, duration);
       setSavedProgressMap(updated);
@@ -725,8 +816,15 @@ export function PlaybackModal({
     setSwitchingEpisodeId(targetEp.id);
     setAutoPlayCountdown(null);
     setAutoPlayCancelled(false);
-    setSeasonDropdownOpen(false);
-    setOpenPanel(null);
+    closeEpisodesDrawer();
+    if (switchUnlockTimerRef.current) {
+      window.clearTimeout(switchUnlockTimerRef.current);
+    }
+    switchUnlockTimerRef.current = window.setTimeout(() => {
+      switchingLockRef.current = false;
+      setIsSwitchingEpisode(false);
+      setSwitchingEpisodeId(null);
+    }, 900);
     onSelectEpisode(targetEp);
   };
 
@@ -1090,7 +1188,11 @@ export function PlaybackModal({
         return;
       }
       if (e.key === 'Escape') {
-        if (openPanel) {
+        if (seasonDropdownOpen) {
+          setSeasonDropdownOpen(false);
+        } else if (openPanel === 'episodes') {
+          closeEpisodesDrawer();
+        } else if (openPanel) {
           setOpenPanel(null);
         } else if (isCssFullscreen) {
           setIsCssFullscreen(false);
@@ -1215,6 +1317,21 @@ export function PlaybackModal({
       SEASONS_DATA.find((s) => s.seasonNumber === selectorSeason) ?? SEASONS_DATA[0],
     [selectorSeason]
   );
+
+  const isEpisodesDrawerOpen =
+    openPanel === 'episodes' && Boolean(onSelectEpisode) && !isScreenLocked;
+
+  const areControlsVisible =
+    showControls || !isPlaying || (Boolean(openPanel) && openPanel !== 'episodes');
+
+  const controlsOffsetStyle: React.CSSProperties = {
+    right: isEpisodesDrawerOpen ? 'var(--ott-controls-right-offset, 0px)' : '0px',
+    transition: prefersReducedMotion
+      ? 'none'
+      : isEpisodesDrawerOpen
+        ? 'right 350ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease'
+        : 'right 250ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease',
+  };
 
   return (
     <motion.div
@@ -1597,24 +1714,25 @@ export function PlaybackModal({
           <>
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute inset-x-0 top-0 h-24 bg-black/45 transition-opacity duration-150 ${
-                showControls || !isPlaying || openPanel ? 'opacity-100' : 'opacity-0'
+              style={controlsOffsetStyle}
+              className={`pointer-events-none absolute left-0 top-0 h-24 bg-black/45 ${
+                areControlsVisible ? 'opacity-100' : 'opacity-0'
               }`}
             />
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-black/55 transition-opacity duration-150 ${
-                showControls || !isPlaying || openPanel ? 'opacity-100' : 'opacity-0'
+              style={controlsOffsetStyle}
+              className={`pointer-events-none absolute bottom-0 left-0 h-28 bg-black/55 ${
+                areControlsVisible ? 'opacity-100' : 'opacity-0'
               }`}
             />
           </>
         )}
 
-        {/* Click-away transparent backdrop for Settings / Subtitles / Cast / Episodes panels */}
+        {/* Click-away transparent backdrop for Settings / Subtitles / Cast panels */}
         {(openPanel === 'settings' ||
           openPanel === 'subtitles' ||
-          openPanel === 'cast' ||
-          openPanel === 'episodes') && (
+          openPanel === 'cast') && (
           <div
             aria-hidden="true"
             onClick={() => {
@@ -1624,6 +1742,33 @@ export function PlaybackModal({
             className="absolute inset-0 z-20 bg-transparent"
           />
         )}
+
+        {/* Subtle Dimming Overlay Behind the Full-Height Episode Drawer (350ms open / 250ms close) */}
+        <AnimatePresence>
+          {isEpisodesDrawerOpen && (
+            <motion.div
+              key="episodes-drawer-backdrop"
+              aria-hidden="true"
+              initial={{ opacity: 0 }}
+              animate={{
+                opacity: 1,
+                transition: {
+                  duration: prefersReducedMotion ? 0.12 : 0.35,
+                  ease: [0.22, 1, 0.36, 1],
+                },
+              }}
+              exit={{
+                opacity: 0,
+                transition: {
+                  duration: prefersReducedMotion ? 0.12 : 0.25,
+                  ease: [0.22, 1, 0.36, 1],
+                },
+              }}
+              onClick={closeEpisodesDrawer}
+              className="fixed inset-0 z-[15] bg-black/40 will-change-[opacity]"
+            />
+          )}
+        </AnimatePresence>
 
         {/* Screen Lock Floating Unlock Pill */}
         <AnimatePresence>
@@ -1743,8 +1888,9 @@ export function PlaybackModal({
         {/* LAYER 2: Top-Left Back + Title & Top-Right Action Icons */}
         {!isScreenLocked && (
           <div
-            className={`absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 px-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] pt-[max(12px,env(safe-area-inset-top))] transition-opacity duration-150 sm:gap-4 sm:px-7 sm:pt-5 ${
-              showControls || !isPlaying || openPanel || isEmbedVideo
+            style={controlsOffsetStyle}
+            className={`absolute left-0 top-0 z-30 flex items-start justify-between gap-2 px-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] pt-[max(12px,env(safe-area-inset-top))] sm:gap-4 sm:px-7 sm:pt-5 ${
+              areControlsVisible || isEmbedVideo
                 ? 'opacity-100'
                 : 'pointer-events-none opacity-0'
             }`}
@@ -1774,17 +1920,19 @@ export function PlaybackModal({
 
             {/* Top-Right Toolbar: Episode selector, Closed captions, Settings, Picture-in-Picture, External playback, Fullscreen */}
             <div className="flex shrink-0 items-center gap-[12px] max-lg:landscape:gap-[8px] max-sm:portrait:gap-[8px]">
-              {/* 1. Episode Selector Button (Opens Right-Aligned Side Drawer) */}
-              {!isTrailer && onSelectEpisode && (
+              {/* 1. Episode Selector Button (Opens Full-Height Right-Side Sliding Drawer) */}
+              {onSelectEpisode && (
                 <button
                   type="button"
                   onClick={() => {
                     if (episode?.season) setSelectorSeason(episode.season);
                     setSeasonDropdownOpen(false);
+                    setDrawerSwipeOffset(0);
                     setSavedProgressMap(readAllSavedEpisodeProgress());
+                    revealControls();
                     setOpenPanel((prev) => (prev === 'episodes' ? null : 'episodes'));
                   }}
-                  aria-label="Episode selector"
+                  aria-label="Episodes"
                   aria-expanded={openPanel === 'episodes'}
                   className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
                     openPanel === 'episodes'
@@ -2363,12 +2511,13 @@ export function PlaybackModal({
           </div>
         )}
 
-        {/* Right-Aligned Episode Selector Side Drawer (Desktop & Mobile Landscape) / Portrait Bottom Sheet */}
+        {/* Full-Height Right-Side Sliding Episode Drawer (top: 0, right: 0, bottom: 0, height: 100dvh) */}
         <AnimatePresence>
-          {openPanel === 'episodes' && !isTrailer && onSelectEpisode && !isScreenLocked && (
+          {isEpisodesDrawerOpen && (
             <motion.aside
               key="episodes-side-drawer"
               role="dialog"
+              aria-modal="false"
               aria-label="Episodes"
               initial={
                 prefersReducedMotion
@@ -2376,12 +2525,15 @@ export function PlaybackModal({
                   : { x: '100%', opacity: 0 }
               }
               animate={{
-                x: 0,
+                x: drawerSwipeOffset > 0 ? drawerSwipeOffset : 0,
                 opacity: 1,
-                transition: {
-                  duration: prefersReducedMotion ? 0.12 : 0.25,
-                  ease: [0.22, 1, 0.36, 1],
-                },
+                transition:
+                  drawerSwipeOffset > 0
+                    ? { duration: 0 }
+                    : {
+                        duration: prefersReducedMotion ? 0.12 : 0.35,
+                        ease: [0.22, 1, 0.36, 1],
+                      },
               }}
               exit={
                 prefersReducedMotion
@@ -2390,52 +2542,52 @@ export function PlaybackModal({
                       x: '100%',
                       opacity: 0,
                       transition: {
-                        duration: 0.18,
+                        duration: 0.25,
                         ease: [0.22, 1, 0.36, 1],
                       },
                     }
               }
+              onTouchStart={handleDrawerTouchStart}
+              onTouchMove={handleDrawerTouchMove}
+              onTouchEnd={handleDrawerTouchEnd}
               onClick={(e) => e.stopPropagation()}
-              className="ott-glass-surface absolute bottom-[max(12px,env(safe-area-inset-bottom))] right-[max(12px,env(safe-area-inset-right))] top-[64px] z-40 flex w-[clamp(340px,30vw,420px)] flex-col overflow-hidden rounded-[16px] text-[#F5F5F5] will-change-[transform,opacity] max-lg:landscape:bottom-[max(8px,env(safe-area-inset-bottom))] max-lg:landscape:right-[max(8px,env(safe-area-inset-right))] max-lg:landscape:top-[52px] max-lg:landscape:w-[clamp(260px,38vw,340px)] max-sm:portrait:inset-x-0 max-sm:portrait:bottom-0 max-sm:portrait:right-0 max-sm:portrait:top-auto max-sm:portrait:h-[75dvh] max-sm:portrait:max-h-[75dvh] max-sm:portrait:w-full max-sm:portrait:rounded-b-none max-sm:portrait:rounded-t-[16px]"
+              className="ott-episode-drawer-glass fixed bottom-0 right-0 top-0 z-50 m-0 flex h-[100dvh] w-[var(--ott-episode-drawer-width)] max-w-full flex-col overflow-hidden rounded-none text-[#FFFFFF] will-change-[transform,opacity]"
             >
-              {/* Sticky Episode Drawer Header */}
-              <div className="sticky top-0 z-10 shrink-0 border-b border-white/[0.08] px-3.5 pb-2.5 pt-3 max-lg:landscape:px-3 max-lg:landscape:pb-2 max-lg:landscape:pt-2.5">
-                <div className="flex items-center justify-between gap-2">
+              {/* Sticky Episode Sidebar Header */}
+              <div className="sticky top-0 z-20 shrink-0 border-b border-[rgba(255,255,255,0.08)] bg-[rgba(12,12,14,0.88)] pb-3 pl-4 pr-[max(16px,env(safe-area-inset-right))] pt-[max(14px,env(safe-area-inset-top))] backdrop-blur-[16px] max-lg:landscape:pb-2.5 max-lg:landscape:pl-3.5 max-lg:landscape:pt-2.5">
+                <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
+                    <p className="truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-[#A1A1AA]">
                       Panchayat
                     </p>
-                    <h2 className="text-[15px] font-semibold leading-tight text-[#F5F5F5] max-lg:landscape:text-[14px]">
+                    <h2 className="mt-0.5 text-[18px] font-bold leading-tight tracking-tight text-[#FFFFFF] max-lg:landscape:text-[15.5px]">
                       Episodes
                     </h2>
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setSeasonDropdownOpen(false);
-                      setOpenPanel(null);
-                    }}
-                    aria-label="Close episodes drawer"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#A1A1AA] transition-colors hover:bg-white/[0.08] hover:text-[#F5F5F5] active:scale-[0.90]"
+                    onClick={closeEpisodesDrawer}
+                    aria-label="Close episodes sidebar"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#A1A1AA] transition-colors duration-150 hover:bg-white/[0.08] hover:text-[#FFFFFF] active:bg-white/[0.14] focus-visible:outline-2 focus-visible:outline-white"
                   >
                     <X className="h-[18px] w-[18px]" strokeWidth={2} />
                   </button>
                 </div>
 
-                {/* Compact Season Selector Dropdown & Total Episode Count */}
-                <div className="mt-2.5 flex items-center justify-between gap-2 max-lg:landscape:mt-2">
+                {/* Season Selection Dropdown & Right-Aligned Total Episode Count */}
+                <div className="mt-3 flex items-center justify-between gap-2 max-lg:landscape:mt-2">
                   <div className="relative">
                     <button
                       type="button"
                       onClick={() => setSeasonDropdownOpen((prev) => !prev)}
                       aria-haspopup="listbox"
                       aria-expanded={seasonDropdownOpen}
-                      className="inline-flex h-[32px] items-center gap-2 rounded-[8px] border border-white/[0.12] bg-white/[0.06] px-2.5 text-[12.5px] font-semibold text-[#F5F5F5] transition-colors hover:border-white/[0.22] hover:bg-white/[0.1] max-lg:landscape:h-[28px] max-lg:landscape:text-[12px]"
+                      className="inline-flex h-[34px] items-center gap-2 rounded-[8px] border border-[rgba(255,255,255,0.10)] bg-white/[0.06] px-3 text-[13px] font-semibold text-[#FFFFFF] transition-colors duration-150 hover:border-white/[0.2] hover:bg-white/[0.10] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[30px] max-lg:landscape:px-2.5 max-lg:landscape:text-[12px]"
                     >
                       <span>Season {selectorSeason}</span>
                       <ChevronDown
-                        className={`h-[14px] w-[14px] text-[#A1A1AA] transition-transform duration-150 ${
+                        className={`h-[14px] w-[14px] text-[#A1A1AA] transition-transform duration-200 ${
                           seasonDropdownOpen ? 'rotate-180 text-[#FFFFFF]' : ''
                         }`}
                         strokeWidth={2}
@@ -2446,13 +2598,24 @@ export function PlaybackModal({
                       {seasonDropdownOpen && (
                         <motion.div
                           key="season-dropdown-list"
-                          initial={{ opacity: 0, scale: 0.97 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.97 }}
-                          transition={{ duration: 0.14, ease: 'easeOut' }}
+                          initial={
+                            prefersReducedMotion
+                              ? { opacity: 0 }
+                              : { opacity: 0, y: -6 }
+                          }
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={
+                            prefersReducedMotion
+                              ? { opacity: 0 }
+                              : { opacity: 0, y: -6 }
+                          }
+                          transition={{
+                            duration: 0.16,
+                            ease: [0.22, 1, 0.36, 1],
+                          }}
                           role="listbox"
                           aria-label="Select Season"
-                          className="ott-glass-surface absolute left-0 top-[calc(100%+6px)] z-30 min-w-[148px] overflow-hidden rounded-[10px] p-1"
+                          className="ott-season-menu-glass absolute left-0 top-[calc(100%+6px)] z-30 min-w-[160px] overflow-hidden rounded-[10px] p-1 will-change-[transform,opacity]"
                         >
                           {SEASONS_DATA.map((s) => {
                             const active = selectorSeason === s.seasonNumber;
@@ -2466,15 +2629,18 @@ export function PlaybackModal({
                                   setSelectorSeason(s.seasonNumber);
                                   setSeasonDropdownOpen(false);
                                 }}
-                                className={`flex h-[32px] w-full items-center justify-between gap-2 rounded-[6px] px-2.5 text-left text-[12.5px] font-medium transition-colors max-lg:landscape:h-[28px] max-lg:landscape:text-[12px] ${
+                                className={`flex h-[34px] w-full items-center justify-between gap-2.5 rounded-[7px] px-2.5 text-left text-[13px] font-medium transition-colors duration-150 max-lg:landscape:h-[30px] max-lg:landscape:text-[12px] ${
                                   active
-                                    ? 'bg-white/[0.16] text-[#FFFFFF]'
-                                    : 'text-[#F5F5F5] hover:bg-white/[0.08]'
+                                    ? 'bg-white/[0.14] font-semibold text-[#FFFFFF]'
+                                    : 'text-[#E4E4E7] hover:bg-white/[0.07] hover:text-[#FFFFFF]'
                                 }`}
                               >
                                 <span>Season {s.seasonNumber}</span>
                                 {active && (
-                                  <Check className="h-3.5 w-3.5 shrink-0 text-[#FFFFFF]" strokeWidth={2.2} />
+                                  <Check
+                                    className="h-3.5 w-3.5 shrink-0 text-[#FFFFFF]"
+                                    strokeWidth={2.2}
+                                  />
                                 )}
                               </button>
                             );
@@ -2490,152 +2656,192 @@ export function PlaybackModal({
                 </div>
               </div>
 
-              {/* Scrollable Episode Cards List */}
+              {/* Vertically Scrollable Episode List (smooth touch scroll, no horizontal overflow) */}
               <div
+                ref={episodeListScrollRef}
                 onClick={() => {
                   if (seasonDropdownOpen) setSeasonDropdownOpen(false);
                 }}
-                className="ott-thin-scrollbar flex-1 space-y-1.5 overflow-y-auto overscroll-contain p-2.5 pb-[max(12px,env(safe-area-inset-bottom))] max-lg:landscape:p-2"
+                className="ott-thin-scrollbar flex-1 overflow-x-hidden overflow-y-auto overscroll-contain py-2.5 pl-3 pr-[max(12px,env(safe-area-inset-right))] pb-[max(16px,env(safe-area-inset-bottom))] [-webkit-overflow-scrolling:touch] max-lg:landscape:py-2 max-lg:landscape:pl-2.5"
               >
-                {activeSelectorSeasonObj.episodes.map((ep) => {
-                  const isCurrent = !isTrailer && episode?.id === ep.id;
-                  const savedValue = savedProgressMap[ep.id];
-                  const isCompleted = !isCurrent && savedValue === -1;
-                  const savedSeconds =
-                    !isCurrent && typeof savedValue === 'number' && savedValue > 5
-                      ? savedValue
-                      : null;
-                  const cardProgressPct = isCurrent
-                    ? Math.max(2, progressPct)
-                    : isCompleted
-                      ? 100
-                      : savedSeconds
-                        ? Math.min(98, Math.max(4, (savedSeconds / Math.max(1, ep.durationSeconds)) * 100))
-                        : 0;
-                  const isLoadingThisCard = switchingEpisodeId === ep.id;
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={`season-episodes-${selectorSeason}`}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.16, ease: 'easeOut' }}
+                    className="space-y-1.5"
+                  >
+                    {activeSelectorSeasonObj.episodes.map((ep, index) => {
+                      const isCurrent = !isTrailer && episode?.id === ep.id;
+                      const savedValue = savedProgressMap[ep.id];
+                      const isCompleted = !isCurrent && savedValue === -1;
+                      const savedSeconds =
+                        !isCurrent && typeof savedValue === 'number' && savedValue > 5
+                          ? savedValue
+                          : null;
+                      const cardProgressPct = isCurrent
+                        ? Math.max(4, progressPct)
+                        : isCompleted
+                          ? 100
+                          : savedSeconds
+                            ? Math.min(
+                                98,
+                                Math.max(
+                                  5,
+                                  (savedSeconds / Math.max(1, ep.durationSeconds)) * 100
+                                )
+                              )
+                            : 0;
+                      const isLoadingThisCard = switchingEpisodeId === ep.id;
 
-                  return (
-                    <button
-                      key={ep.id}
-                      ref={isCurrent ? currentEpisodeCardRef : undefined}
-                      type="button"
-                      disabled={isSwitchingEpisode}
-                      onClick={() => handleSelectEpisodeFromMenu(ep)}
-                      className={`group/epcard flex w-full items-start gap-[8px] rounded-[10px] border p-[8px] text-left transition-colors duration-150 ${
-                        isCurrent
-                          ? 'border-white/35 bg-white/[0.10]'
-                          : 'border-transparent bg-transparent hover:border-white/[0.07] hover:bg-white/[0.06]'
-                      }`}
-                    >
-                      {/* Left Landscape 16:9 Episode Thumbnail (128px desktop / 100px mobile landscape) */}
-                      <div className="relative aspect-video w-[128px] shrink-0 overflow-hidden rounded-[6px] bg-black/60 max-lg:landscape:w-[100px]">
-                        <Image
-                          src={ep.thumbnail}
-                          alt={`E${ep.number} ${ep.title}`}
-                          fill
-                          loading="lazy"
-                          sizes="130px"
-                          referrerPolicy="no-referrer"
-                          className="object-cover transition-transform duration-200 group-hover/epcard:scale-[1.03]"
-                        />
-
-                        {/* Subtle Dark Vignette for Badge & Progress Bar Contrast */}
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 bg-black/20"
-                        />
-
-                        {/* Episode Number Chip on Top-Left of Thumbnail */}
-                        <span className="absolute left-1.5 top-1.5 rounded-[4px] bg-black/75 px-1.5 py-0.5 font-sans text-[10px] font-semibold leading-none text-[#F5F5F5] tabular-nums">
-                          E{ep.number}
-                        </span>
-
-                        {/* Completed Checkmark Badge or Switching Spinner */}
-                        {isLoadingThisCard ? (
-                          <span className="absolute inset-0 flex items-center justify-center bg-black/55">
-                            <PrimeLoadingSpinner size={20} strokeWidth={5} label="Loading episode" />
-                          </span>
-                        ) : isCompleted ? (
-                          <span
-                            title="Completed"
-                            className="absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-white text-black"
-                          >
-                            <Check className="h-[11px] w-[11px]" strokeWidth={2.6} />
-                          </span>
-                        ) : null}
-
-                        {/* White Watch Progress Bar at Bottom of Thumbnail */}
-                        {cardProgressPct > 0 && (
-                          <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/25">
-                            <div
-                              className="h-full bg-[#FFFFFF]"
-                              style={{ width: `${cardProgressPct}%` }}
+                      return (
+                        <motion.button
+                          key={ep.id}
+                          ref={isCurrent ? currentEpisodeCardRef : undefined}
+                          type="button"
+                          disabled={isSwitchingEpisode}
+                          initial={
+                            prefersReducedMotion
+                              ? { opacity: 1 }
+                              : { opacity: 0, x: 14 }
+                          }
+                          animate={{
+                            opacity: 1,
+                            x: 0,
+                            transition: {
+                              duration: prefersReducedMotion ? 0 : 0.26,
+                              delay: prefersReducedMotion ? 0 : index * 0.035,
+                              ease: [0.22, 1, 0.36, 1],
+                            },
+                          }}
+                          onClick={() => handleSelectEpisodeFromMenu(ep)}
+                          className={`group/epcard flex w-full items-start gap-3 rounded-[10px] border p-2 text-left transition-[background-color,border-color,opacity] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:gap-2.5 max-lg:landscape:p-1.5 ${
+                            isCurrent || isLoadingThisCard
+                              ? 'border-[rgba(255,255,255,0.16)] bg-white/[0.09]'
+                              : 'border-transparent bg-transparent hover:bg-white/[0.05] active:bg-white/[0.11]'
+                          }`}
+                        >
+                          {/* 16:9 Landscape Thumbnail with 8px Corner Radius */}
+                          <div className="relative aspect-video w-[132px] shrink-0 overflow-hidden rounded-[8px] bg-black/70 max-lg:landscape:w-[104px]">
+                            <Image
+                              src={ep.thumbnail}
+                              alt={`E${ep.number} ${ep.title}`}
+                              fill
+                              loading="lazy"
+                              sizes="140px"
+                              referrerPolicy="no-referrer"
+                              className="object-cover transition-opacity duration-150 group-hover/epcard:opacity-95"
                             />
-                          </div>
-                        )}
-                      </div>
 
-                      {/* Right Episode Metadata Column */}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-1.5">
-                          <p
-                            className={`line-clamp-2 text-[13.5px] font-semibold leading-snug max-lg:landscape:text-[13px] ${
-                              isCurrent ? 'text-[#FFFFFF]' : 'text-[#F5F5F5]'
-                            }`}
-                          >
-                            {ep.number}. {ep.title}
-                          </p>
-                        </div>
+                            {/* Subtle Dark Vignette for Badge & Progress Bar Contrast */}
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 bg-black/20"
+                            />
 
-                        {/* Duration + Currently Playing / Watched Status */}
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[#A1A1AA] max-lg:landscape:text-[11px]">
-                          {isCurrent ? (
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#FFFFFF]">
-                              {/* Small Animated Playing Indicator */}
-                              <span
-                                aria-hidden="true"
-                                className="inline-flex h-[10px] items-end gap-[1.5px]"
-                              >
-                                <span className="h-[5px] w-[2px] animate-pulse rounded-full bg-[#FFFFFF]" />
-                                <span className="h-[10px] w-[2px] animate-pulse rounded-full bg-[#FFFFFF]" />
-                                <span className="h-[7px] w-[2px] animate-pulse rounded-full bg-[#FFFFFF]" />
+                            {/* Episode Number Badge Over the Thumbnail */}
+                            <span className="absolute left-1.5 top-1.5 rounded-[4px] bg-black/80 px-1.5 py-0.5 font-sans text-[10px] font-semibold leading-none text-[#FFFFFF] tabular-nums">
+                              E{ep.number}
+                            </span>
+
+                            {/* Lightweight Switching Loader or Completed Badge */}
+                            {isLoadingThisCard ? (
+                              <span className="absolute inset-0 flex items-center justify-center bg-black/60">
+                                <PrimeLoadingSpinner
+                                  size={20}
+                                  strokeWidth={5}
+                                  label="Preparing playback"
+                                />
                               </span>
-                              <span>Now Playing</span>
-                            </span>
-                          ) : isCompleted ? (
-                            <span className="inline-flex items-center gap-1 font-medium text-[#FFFFFF]">
-                              <Check className="h-3 w-3" strokeWidth={2.4} />
-                              <span>Watched</span>
-                            </span>
-                          ) : savedSeconds ? (
-                            <span className="font-medium text-[#F5F5F5] tabular-nums">
-                              {formatTime(savedSeconds)} / {ep.duration}
-                            </span>
-                          ) : null}
+                            ) : isCompleted ? (
+                              <span
+                                title="Watched"
+                                className="absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-white text-black"
+                              >
+                                <Check className="h-[11px] w-[11px]" strokeWidth={2.6} />
+                              </span>
+                            ) : null}
 
-                          {(!savedSeconds || isCurrent || isCompleted) && (
-                            <span className="tabular-nums">
-                              {ep.season === 5 ? 'Coming Soon' : ep.duration}
-                            </span>
-                          )}
-                        </div>
+                            {/* Watched Progress Indicator at the Bottom of the Thumbnail */}
+                            {cardProgressPct > 0 && (
+                              <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/25">
+                                <div
+                                  className="h-full bg-[#FFFFFF]"
+                                  style={{ width: `${cardProgressPct}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
 
-                        {/* Short Episode Description */}
-                        {ep.synopsis && (
-                          <p className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-[#A1A1AA] max-lg:landscape:line-clamp-1 max-lg:landscape:text-[11px]">
-                            {ep.synopsis}
-                          </p>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
+                          {/* Right Episode Metadata Column */}
+                          <div className="min-w-0 flex-1 py-0.5">
+                            {/* Episode Number and Title */}
+                            <p
+                              className={`line-clamp-1 text-[13.5px] font-semibold leading-snug max-lg:landscape:text-[12.5px] ${
+                                isCurrent ? 'text-[#FFFFFF]' : 'text-[#F5F5F5]'
+                              }`}
+                            >
+                              {ep.number}. {ep.title}
+                            </p>
+
+                            {/* Now Playing Indicator + Episode Duration */}
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[#A1A1AA] max-lg:landscape:text-[11px]">
+                              {isCurrent && (
+                                <span className="inline-flex items-center gap-1.5 font-semibold text-[#FFFFFF]">
+                                  <span
+                                    aria-hidden="true"
+                                    className="inline-flex h-[10px] items-end gap-[2px]"
+                                  >
+                                    <span className="ott-eq-bar-1 h-[10px] w-[2px] rounded-full bg-[#FFFFFF]" />
+                                    <span className="ott-eq-bar-2 h-[10px] w-[2px] rounded-full bg-[#FFFFFF]" />
+                                    <span className="ott-eq-bar-3 h-[10px] w-[2px] rounded-full bg-[#FFFFFF]" />
+                                  </span>
+                                  <span>Now Playing</span>
+                                  <span aria-hidden="true" className="text-[#A1A1AA]">
+                                    ·
+                                  </span>
+                                </span>
+                              )}
+
+                              {!isCurrent && isCompleted && (
+                                <span className="inline-flex items-center gap-1 font-medium text-[#E4E4E7]">
+                                  <Check className="h-3 w-3" strokeWidth={2.3} />
+                                  <span>Watched</span>
+                                  <span aria-hidden="true" className="text-[#A1A1AA]">
+                                    ·
+                                  </span>
+                                </span>
+                              )}
+
+                              <span className="tabular-nums">
+                                {ep.season === 5
+                                  ? 'Coming Soon'
+                                  : savedSeconds && !isCurrent && !isCompleted
+                                    ? `${formatTime(savedSeconds)} / ${ep.duration}`
+                                    : ep.duration}
+                              </span>
+                            </div>
+
+                            {/* Short Description Limited to Two Lines */}
+                            {ep.synopsis && (
+                              <p className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-[#A1A1AA] max-lg:landscape:text-[11px]">
+                                {ep.synopsis}
+                              </p>
+                            )}
+                          </div>
+                        </motion.button>
+                      );
+                    })}
+                  </motion.div>
+                </AnimatePresence>
               </div>
             </motion.aside>
           )}
         </AnimatePresence>
 
-        {/* LAYER 3A: Prime Video Circular Gradient Ring Loading Animation */}
+        {/* LAYER 3A: Prime Video Circular Gradient Ring Loading Animation (Centered in Remaining Visible Player Area) */}
         <AnimatePresence>
           {isBuffering && (
             <motion.div
@@ -2644,7 +2850,8 @@ export function PlaybackModal({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
-              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/25"
+              style={controlsOffsetStyle}
+              className="pointer-events-none absolute inset-y-0 left-0 z-20 flex items-center justify-center bg-black/25"
             >
               <PrimeLoadingSpinner size={56} strokeWidth={4.5} label="Buffering video" />
             </motion.div>
@@ -2670,15 +2877,14 @@ export function PlaybackModal({
           )}
         </AnimatePresence>
 
-        {/* LAYER 3B: Center Transport Controls (-10s | Translucent Circle Pause/Play | +10s) */}
+        {/* LAYER 3B: Center Transport Controls (-10s | Translucent Circle Pause/Play | +10s) Repositioned into Remaining Visible Area */}
         {!isEmbedVideo && !isScreenLocked && (
           <div
-            className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-10 transition-opacity duration-150 sm:gap-16 ${
+            style={controlsOffsetStyle}
+            className={`pointer-events-none absolute inset-y-0 left-0 z-20 flex items-center justify-center gap-10 sm:gap-16 ${
               (!isBuffering || backwardSeekAnim.active || forwardSeekAnim.active) &&
               !isHolding2x &&
-              (showControls ||
-                !isPlaying ||
-                Boolean(openPanel) ||
+              (areControlsVisible ||
                 backwardSeekAnim.active ||
                 forwardSeekAnim.active)
                 ? 'opacity-100'
@@ -2876,7 +3082,10 @@ export function PlaybackModal({
 
         {/* Simulated Closed Captions */}
         {!isEmbedVideo && subtitle !== 'Off' && (
-          <div className="pointer-events-none absolute inset-x-4 bottom-24 z-10 flex justify-center">
+          <div
+            style={controlsOffsetStyle}
+            className="pointer-events-none absolute bottom-24 left-0 z-10 flex justify-center px-4"
+          >
             <p className="rounded-[6px] bg-black/80 px-3.5 py-1.5 text-center text-xs font-medium text-[#F5F5F5] sm:text-sm">
               {subtitle.startsWith('Hindi')
                 ? 'अभिषेक: “फुलेरा में हर नई शुरुआत का अपना हिसाब होता है।”'
@@ -2885,11 +3094,12 @@ export function PlaybackModal({
           </div>
         )}
 
-        {/* LAYER 4: Bottom Scrubber & Transport Footer (kept visible while a panel is open) */}
+        {/* LAYER 4: Bottom Scrubber & Transport Footer (Timeline width & bottom controls adjust smoothly before sidebar) */}
         {!isEmbedVideo && !isScreenLocked && (
           <div
-            className={`absolute inset-x-0 bottom-0 z-10 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 transition-opacity duration-150 sm:px-8 sm:pb-5 ${
-              showControls || !isPlaying || Boolean(openPanel)
+            style={controlsOffsetStyle}
+            className={`absolute bottom-0 left-0 z-20 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 sm:px-8 sm:pb-5 ${
+              areControlsVisible
                 ? 'opacity-100'
                 : 'pointer-events-none opacity-0'
             }`}

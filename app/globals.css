@@ -110,3 +110,77 @@
   background-color: rgba(255, 255, 255, 0.36);
 }
 
+:root {
+  --ott-episode-drawer-width: clamp(380px, 32vw, 440px);
+  --ott-controls-right-offset: clamp(380px, 32vw, 440px);
+}
+
+@media (max-width: 1023px) and (min-width: 640px) and (orientation: portrait) {
+  :root {
+    --ott-episode-drawer-width: clamp(360px, 46vw, 400px);
+    --ott-controls-right-offset: clamp(360px, 46vw, 400px);
+  }
+}
+
+@media (max-width: 1023px) and (orientation: landscape) {
+  :root {
+    --ott-episode-drawer-width: clamp(270px, 40vw, 42vw);
+    --ott-controls-right-offset: clamp(270px, 40vw, 42vw);
+  }
+}
+
+@media (max-width: 639px) and (orientation: portrait) {
+  :root {
+    --ott-episode-drawer-width: 100vw;
+    --ott-controls-right-offset: 0px;
+  }
+}
+
+.ott-episode-drawer-glass {
+  background-color: rgba(12, 12, 14, 0.92);
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: -16px 0 44px rgba(0, 0, 0, 0.72);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+}
+
+.ott-season-menu-glass {
+  background-color: rgba(16, 16, 19, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.68);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+}
+
+@keyframes ottEqBar1 {
+  0%, 100% { transform: scaleY(0.45); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes ottEqBar2 {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.35); }
+}
+
+@keyframes ottEqBar3 {
+  0%, 100% { transform: scaleY(0.65); }
+  50% { transform: scaleY(0.95); }
+}
+
+.ott-eq-bar-1 {
+  transform-origin: bottom;
+  animation: ottEqBar1 0.85s ease-in-out infinite;
+}
+
+.ott-eq-bar-2 {
+  transform-origin: bottom;
+  animation: ottEqBar2 0.75s ease-in-out infinite;
+}
+
+.ott-eq-bar-3 {
+  transform-origin: bottom;
+  animation: ottEqBar3 0.9s ease-in-out infinite;
+}
+
+
+
