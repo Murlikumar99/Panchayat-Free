@@ -5,7 +5,14 @@ import { X } from 'lucide-react';
 import { WatchPageClient } from '@/components/WatchPageClient';
 import { PrimeLoadingSpinner } from '@/components/PrimeLoadingSpinner';
 import { SEASONS_DATA, SEASON_5_TRAILER_URL } from '@/lib/panchayat-data';
-import { formatIsoDuration, getSiteUrl } from '@/lib/seo';
+import {
+  SEO_OG_IMAGE,
+  SEO_OG_IMAGE_HEIGHT,
+  SEO_OG_IMAGE_WIDTH,
+  SEO_SITE_NAME,
+  formatIsoDuration,
+  getSiteUrl,
+} from '@/lib/seo';
 
 interface WatchPageProps {
   searchParams: Promise<{
@@ -40,8 +47,6 @@ export async function generateMetadata({
     ? '/watch?trailer=1'
     : `/watch?season=${season.seasonNumber}&ep=${episode.number}`;
 
-  const ogImage = `/assets/primevideo/s${season.seasonNumber}-hero.jpg`;
-
   return {
     title,
     description,
@@ -50,15 +55,17 @@ export async function generateMetadata({
     },
     openGraph: {
       type: 'video.episode',
+      siteName: SEO_SITE_NAME,
       title,
       description,
       url: canonicalPath,
       images: [
         {
-          url: ogImage,
-          width: 1920,
-          height: 1080,
+          url: SEO_OG_IMAGE,
+          width: SEO_OG_IMAGE_WIDTH,
+          height: SEO_OG_IMAGE_HEIGHT,
           alt: title,
+          type: 'image/jpeg',
         },
       ],
     },
@@ -66,7 +73,14 @@ export async function generateMetadata({
       card: 'summary_large_image',
       title,
       description,
-      images: [ogImage],
+      images: [
+        {
+          url: SEO_OG_IMAGE,
+          width: SEO_OG_IMAGE_WIDTH,
+          height: SEO_OG_IMAGE_HEIGHT,
+          alt: title,
+        },
+      ],
     },
   };
 }

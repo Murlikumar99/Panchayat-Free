@@ -72,30 +72,37 @@ export function HeroDetailSection({
 
   return (
     <section
-      className={`ott-hero-section relative w-full bg-[#00050d] lg:flex lg:min-h-[clamp(360px,58dvh,680px)] lg:items-center ${
+      className={`ott-hero-section relative w-full bg-[#00050d] lg:flex lg:min-h-[clamp(500px,66dvh,680px)] lg:items-center ${
         seasonDropdownOpen ? 'z-30' : 'z-10'
       }`}
     >
-      {/* Desktop Full-Width Background Artwork (Right-Biased Characters + Left & Bottom Seamless Gradients) */}
+      {/* Desktop Right-Biased Cinematic Background Artwork with Seamless Left & Bottom Vignettes */}
       <div className="pointer-events-none absolute inset-0 hidden overflow-hidden lg:block">
-        <Image
-          src={currentSeason.heroBanner ?? SHOW_HERO_IMAGE}
-          alt={`Panchayat Season ${currentSeason.seasonNumber} - Hero Banner`}
-          fill
-          priority
-          sizes="100vw"
-          referrerPolicy="no-referrer"
-          className="object-cover object-[80%_20%] transition-all duration-500 xl:object-[82%_18%]"
-        />
-        {/* Smooth Left-to-Right Black Gradient for Text Readability (Leaves Right Artwork Unobscured) */}
+        <div className="absolute inset-y-0 left-[22%] right-0 xl:left-[24%] 2xl:left-[28%]">
+          <Image
+            src={currentSeason.heroBanner ?? SHOW_HERO_IMAGE}
+            alt={`Panchayat Season ${currentSeason.seasonNumber} - Hero Banner`}
+            fill
+            priority
+            sizes="(min-width: 1536px) 72vw, (min-width: 1280px) 76vw, 78vw"
+            referrerPolicy="no-referrer"
+            className="object-cover object-[72%_top] transition-all duration-500 xl:object-[76%_top]"
+          />
+          {/* Left Seam Feather Over Artwork Edge */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-[linear-gradient(90deg,#00050d_0%,rgba(0,5,13,0.92)_14%,rgba(0,5,13,0.48)_34%,rgba(0,5,13,0.08)_56%,rgba(0,5,13,0)_100%)]"
+          />
+        </div>
+        {/* Full-Width Left Readability Wash */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[linear-gradient(90deg,#00050d_0%,#00050d_22%,rgba(0,5,13,0.82)_42%,rgba(0,5,13,0.22)_65%,rgba(0,5,13,0)_100%)]"
+          className="absolute inset-0 bg-[linear-gradient(90deg,#00050d_0%,#00050d_24%,rgba(0,5,13,0.72)_42%,rgba(0,5,13,0)_62%)]"
         />
-        {/* Seamless Bottom Gradient Blending into Episode Section */}
+        {/* Seamless Bottom Gradient Blending into Sticky Tabs & Episode Section */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,5,13,0.22)_0%,rgba(0,5,13,0)_32%,rgba(0,5,13,0.74)_84%,#00050d_100%)]"
+          className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,5,13,0.18)_0%,rgba(0,5,13,0)_20%,rgba(0,5,13,0.58)_82%,#00050d_100%)]"
         />
       </div>
 
@@ -108,7 +115,7 @@ export function HeroDetailSection({
           priority
           sizes="100vw"
           referrerPolicy="no-referrer"
-          className="object-cover object-[72%_20%] transition-all duration-500"
+          className="object-cover object-[72%_top] transition-all duration-500"
         />
         <div
           aria-hidden="true"
@@ -117,8 +124,8 @@ export function HeroDetailSection({
       </div>
 
       {/* Vertically Centered Hero Content Container */}
-      <div className="ott-hero-inner relative mx-auto w-full max-w-[1920px] px-4 pb-5 pt-2 sm:px-6 lg:px-[clamp(24px,3vw,64px)] lg:py-[clamp(16px,2.8dvh,36px)]">
-        <div className="max-w-xl lg:w-[42vw] lg:max-w-[640px] lg:min-w-[400px]">
+      <div className="ott-hero-inner relative mx-auto w-full max-w-[1920px] px-4 pb-5 pt-2 sm:px-6 lg:px-[clamp(28px,3.5vw,64px)] lg:py-[clamp(28px,4dvh,48px)]">
+        <div className="max-w-xl lg:w-[44vw] lg:max-w-[600px] lg:min-w-[420px]">
           {/* Official Extracted Prime Video Panchayat Title Logo Lockup + Accessible Heading */}
           <div className="flex flex-col items-start">
             <div className="ott-hero-logo relative h-[54px] w-[clamp(220px,22vw,380px)] sm:h-[66px] lg:h-[clamp(54px,7.8dvh,84px)]">

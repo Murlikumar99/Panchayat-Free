@@ -23,7 +23,6 @@ import { NavigationBar } from '@/components/NavigationBar';
 import { HeroDetailSection } from '@/components/HeroDetailSection';
 import { ContentTabsSection } from '@/components/ContentTabsSection';
 import { PlaybackModal } from '@/components/PlaybackModal';
-import { SvgIconStudio } from '@/components/SvgIconStudio';
 import { PrimeVectorIcon } from '@/components/PrimeVectorIcon';
 
 export function PrimeDetailApp() {
@@ -46,7 +45,6 @@ export function PrimeDetailApp() {
   const [infoModal, setInfoModal] = useState<'prime' | 'app' | 'help' | 'terms' | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
-  const [iconStudioOpen, setIconStudioOpen] = useState(false);
   const [previewRelated, setPreviewRelated] = useState<RelatedTitle | null>(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [toast, setToast] = useState<{
@@ -190,7 +188,6 @@ export function PrimeDetailApp() {
         }}
         onOpenJoinPrime={() => setInfoModal('prime')}
         onOpenAppModal={() => setInfoModal('app')}
-        onOpenIconStudio={() => setIconStudioOpen(true)}
       />
 
       <main>
@@ -315,46 +312,6 @@ export function PrimeDetailApp() {
               setPlayingTrailerItem(null);
             }}
           />
-        )}
-      </AnimatePresence>
-
-      {/* Full-Screen Interactive SVG Icon Studio Modal */}
-      <AnimatePresence>
-        {iconStudioOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            role="dialog"
-            aria-modal="true"
-            aria-label="SVG Icon Library and Inspector"
-            className="fixed inset-0 z-50 overflow-y-auto bg-[#00050d]/95 p-4 backdrop-blur-md sm:p-6 lg:p-10"
-          >
-            <div className="mx-auto max-w-[1360px]">
-              <div className="mb-6 flex items-center justify-between border-b border-white/10 pb-4">
-                <div className="flex items-center gap-2.5">
-                  <PrimeVectorIcon
-                    iconId="prime-video-apptile"
-                    size={28}
-                    className="rounded-md"
-                  />
-                  <span className="font-display text-lg font-bold text-white">
-                    Prime Video SVG Icon Studio
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIconStudioOpen(false)}
-                  aria-label="Close SVG Icon Studio"
-                  className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-white/15 bg-white/8 px-3.5 text-sm font-semibold text-white hover:bg-white/15"
-                >
-                  <X className="h-4 w-4" strokeWidth={2} />
-                  <span>Close</span>
-                </button>
-              </div>
-              <SvgIconStudio />
-            </div>
-          </motion.div>
         )}
       </AnimatePresence>
 

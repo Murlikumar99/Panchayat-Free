@@ -4,6 +4,10 @@ import './globals.css';
 import {
   SEO_DESCRIPTION,
   SEO_KEYWORDS,
+  SEO_OG_IMAGE,
+  SEO_OG_IMAGE_ALT,
+  SEO_OG_IMAGE_HEIGHT,
+  SEO_OG_IMAGE_WIDTH,
   SEO_SITE_NAME,
   SEO_TITLE,
   getSiteUrl,
@@ -43,18 +47,50 @@ export const metadata: Metadata = {
   alternates: {
     canonical: '/',
   },
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
+      { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/favicon-48x48.png', sizes: '48x48', type: 'image/png' },
+      { url: '/favicon-64x64.png', sizes: '64x64', type: 'image/png' },
+      { url: '/favicon-96x96.png', sizes: '96x96', type: 'image/png' },
+      { url: '/favicon-128x128.png', sizes: '128x128', type: 'image/png' },
+      { url: '/android-chrome-192x192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/android-chrome-256x256.png', sizes: '256x256', type: 'image/png' },
+      { url: '/android-chrome-384x384.png', sizes: '384x384', type: 'image/png' },
+      { url: '/android-chrome-512x512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    shortcut: [{ url: '/favicon.ico', type: 'image/x-icon' }],
+    apple: [
+      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+      { url: '/apple-touch-icon-167x167.png', sizes: '167x167', type: 'image/png' },
+      { url: '/apple-touch-icon-152x152.png', sizes: '152x152', type: 'image/png' },
+      { url: '/apple-touch-icon-120x120.png', sizes: '120x120', type: 'image/png' },
+    ],
+    other: [
+      {
+        rel: 'mask-icon',
+        url: '/favicon.svg',
+        color: '#070e1a',
+      },
+    ],
+  },
   openGraph: {
     title: SEO_TITLE,
     description: SEO_DESCRIPTION,
     url: '/',
     siteName: SEO_SITE_NAME,
-    type: 'video.tv_show',
+    type: 'website',
+    locale: 'en_US',
     images: [
       {
-        url: '/assets/primevideo/s5-hero.jpg',
-        width: 1280,
-        height: 720,
-        alt: 'Panchayat Seasons 1 to 5 - Free Watch & Download',
+        url: SEO_OG_IMAGE,
+        width: SEO_OG_IMAGE_WIDTH,
+        height: SEO_OG_IMAGE_HEIGHT,
+        alt: SEO_OG_IMAGE_ALT,
+        type: 'image/jpeg',
       },
     ],
   },
@@ -62,7 +98,19 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: SEO_TITLE,
     description: SEO_DESCRIPTION,
-    images: ['/assets/primevideo/s5-hero.jpg'],
+    images: [
+      {
+        url: SEO_OG_IMAGE,
+        width: SEO_OG_IMAGE_WIDTH,
+        height: SEO_OG_IMAGE_HEIGHT,
+        alt: SEO_OG_IMAGE_ALT,
+      },
+    ],
+  },
+  other: {
+    'msapplication-TileColor': '#070e1a',
+    'msapplication-TileImage': '/mstile-150x150.png',
+    'msapplication-config': '/browserconfig.xml',
   },
   robots: {
     index: true,

@@ -8,7 +8,6 @@ import {
   X,
   Plus,
   ChevronRight,
-  Layers,
 } from 'lucide-react';
 import { PrimeVectorIcon } from '@/components/PrimeVectorIcon';
 
@@ -22,7 +21,6 @@ interface NavigationBarProps {
   onProfileChange: (profile: string) => void;
   onOpenJoinPrime: () => void;
   onOpenAppModal: () => void;
-  onOpenIconStudio: () => void;
 }
 
 const MENU_BROWSE_LINKS = [
@@ -49,7 +47,6 @@ export function NavigationBar({
   onProfileChange,
   onOpenJoinPrime,
   onOpenAppModal,
-  onOpenIconStudio,
 }: NavigationBarProps) {
   const [openPopover, setOpenPopover] = useState<
     'menu' | 'search' | 'profile' | 'mystuff' | null
@@ -147,14 +144,6 @@ export function NavigationBar({
                   </button>
                 );
               })}
-              <button
-                type="button"
-                onClick={onOpenIconStudio}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-white/[0.08] hover:text-white xl:px-3 xl:text-sm"
-              >
-                <Layers className="h-4 w-4 shrink-0" strokeWidth={2} />
-                <span>SVG Icons</span>
-              </button>
             </nav>
           </div>
 
@@ -223,17 +212,6 @@ export function NavigationBar({
                         <span className="font-mono text-xs text-white tabular-nums">
                           {watchlistCount}
                         </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenPopover(null);
-                          onOpenIconStudio();
-                        }}
-                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm text-[#c8d2dc] hover:bg-white/8 hover:text-white"
-                      >
-                        <span>SVG Icon Studio</span>
-                        <ChevronRight className="h-4 w-4" strokeWidth={2} />
                       </button>
                     </motion.div>
                   )}

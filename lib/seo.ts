@@ -11,6 +11,11 @@ export const SEO_SITE_NAME = 'Panchayat Seasons 1–5';
 export const SEO_TITLE = 'Panchayat Seasons 1–5 Free Watch & Download | Prime Video';
 export const SEO_DESCRIPTION =
   'Watch and download all 40 episodes of Panchayat Seasons 1 to 5 free of cost in HD & 4K UHD with Hindi audio, subtitles, and trailers.';
+export const SEO_OG_IMAGE = '/og-preview.jpg';
+export const SEO_OG_IMAGE_WIDTH = 1200;
+export const SEO_OG_IMAGE_HEIGHT = 630;
+export const SEO_OG_IMAGE_ALT =
+  'Panchayat Seasons 1 to 5 streaming and episode catalog preview';
 
 export const SEO_KEYWORDS = [
   'Panchayat',
@@ -71,6 +76,7 @@ export function formatIsoDuration(totalSeconds: number): string {
 }
 
 export function buildPanchayatJsonLd(siteUrl: string) {
+  const ogPreviewUrl = `${siteUrl}${SEO_OG_IMAGE}`;
   const heroImageUrl = `${siteUrl}/assets/primevideo/s5-hero.jpg`;
   const logoUrl = `${siteUrl}/assets/primevideo/panchayat-title-logo.png`;
   const trailerMeta = TRAILERS_DATA[0];
@@ -98,7 +104,7 @@ export function buildPanchayatJsonLd(siteUrl: string) {
         applicationCategory: 'EntertainmentApplication',
         operatingSystem: 'All',
         description: SEO_DESCRIPTION,
-        image: heroImageUrl,
+        image: ogPreviewUrl,
         offers: {
           '@type': 'Offer',
           price: '0',

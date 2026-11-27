@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Panchayat icon">
+  <rect x="14" y="14" width="484" height="484" rx="112" fill="#070e1a" stroke="#ffffff" stroke-opacity="0.16" stroke-width="8" />
+  <g transform="translate(8, 0)">
+    <text
+      x="244"
+      y="376"
+      text-anchor="middle"
+      font-family="Georgia, 'Times New Roman', serif"
+      font-weight="900"
+      font-size="356"
+      fill="#f5b800"
+    >P</text>
+    <text
+      x="258"
+      y="366"
+      text-anchor="middle"
+      font-family="Georgia, 'Times New Roman', serif"
+      font-weight="900"
+      font-size="356"
+      fill="#980b08"
+      stroke="#ffffff"
+      stroke-width="10"
+      paint-order="stroke fill"
+    >P</text>
+  </g>
+</svg>
