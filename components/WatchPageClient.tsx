@@ -36,7 +36,7 @@ export function WatchPageClient() {
 
   return (
     <PlaybackModal
-      key={`${effectiveIsTrailer ? 'trailer' : episode.id}-${resolvedInitialUrl}`}
+      key={effectiveIsTrailer ? 'trailer-player' : 'episode-player'}
       episode={effectiveIsTrailer ? null : episode}
       isTrailer={effectiveIsTrailer}
       trailerTitle={

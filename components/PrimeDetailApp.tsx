@@ -299,7 +299,7 @@ export function PrimeDetailApp() {
             key={
               playingTrailerItem
                 ? `trailer-${playingTrailerItem.id}`
-                : `ep-${playingEpisode?.id ?? 'default'}`
+                : 'episode-player'
             }
             episode={playingEpisode}
             isTrailer={Boolean(playingTrailerItem)}
