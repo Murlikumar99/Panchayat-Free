@@ -35,6 +35,7 @@ import {
   PictureInPicture2,
   RefreshCw,
   Keyboard,
+  Scan,
 } from 'lucide-react';
 import {
   DEFAULT_VIDEO_URL,
@@ -43,7 +44,19 @@ import {
   SEASONS_DATA,
   type EpisodeItem,
 } from '@/lib/panchayat-data';
-import { parseVideoUrl } from '@/lib/video-url';
+import { parseVideoUrl, sanitizeHttpUrl } from '@/lib/video-url';
+import {
+  RESOLUTION_LADDER,
+  buildHlsQualityOptions,
+  buildMultiSourceQualityOptions,
+  readCustomQualityConfigs,
+  saveCustomQualityConfig,
+  type CustomEpisodeQualityConfig,
+  type HlsLevelSummary,
+  type QualityOptionItem,
+  type VideoResolutionKey,
+  type VideoSourcesMap,
+} from '@/lib/video-quality';
 import { PrimeLoadingSpinner } from '@/components/PrimeLoadingSpinner';
 
 interface PlaybackModalProps {
@@ -67,13 +80,6 @@ const AUDIO_OPTIONS = [
   'Hindi Dialogue Boost: High',
 ] as const;
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
-const QUALITY_MENU_OPTIONS = [
-  { label: 'Auto (1080p)', badge: 'HD' },
-  { label: '1080p Full HD', badge: 'HD' },
-  { label: '4K Ultra HD', badge: '4K' },
-  { label: '720p HD', badge: 'HD' },
-  { label: '480p Data Saver', badge: 'SD' },
-] as const;
 const ASPECT_RATIO_OPTIONS = [
   'Fit (Default)',
   'Fill / Crop',
@@ -151,9 +157,15 @@ export function PlaybackModal({
 }: PlaybackModalProps) {
   const defaultDuration = isTrailer ? 148 : (episode?.durationSeconds ?? 2301);
   const defaultStart = isTrailer ? 0 : (episode?.season === 5 && episode?.number === 1 ? 754 : 0);
+  const episodeQualityKey = isTrailer ? 'trailer' : (episode?.id ?? 'default');
   const resolvedInitialUrl =
     initialUrl ||
-    (isTrailer ? SEASON_5_TRAILER_URL : (episode?.videoUrl || DEFAULT_VIDEO_URL));
+    (isTrailer
+      ? SEASON_5_TRAILER_URL
+      : (episode?.hlsUrl ||
+          episode?.videoSources?.['1080p'] ||
+          episode?.videoUrl ||
+          DEFAULT_VIDEO_URL));
 
   const [activeUrl, setActiveUrl] = useState(resolvedInitialUrl);
   const [urlInput, setUrlInput] = useState(resolvedInitialUrl);
@@ -168,8 +180,23 @@ export function PlaybackModal({
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
+  const [selectedQualityId, setSelectedQualityId] = useState<string>('auto');
   const [qualityLabel, setQualityLabel] = useState<string>('Auto (1080p)');
   const [qualityBadge, setQualityBadge] = useState<'4K' | 'HD' | 'SD'>('HD');
+  const [hlsLevels, setHlsLevels] = useState<HlsLevelSummary[]>([]);
+  const [activeHlsLevelIndex, setActiveHlsLevelIndex] = useState<number>(-1);
+  const [customQualityConfigs, setCustomQualityConfigs] = useState<
+    Record<string, CustomEpisodeQualityConfig>
+  >({});
+  const [showQualitySourceEditor, setShowQualitySourceEditor] = useState(false);
+  const [draftHlsUrl, setDraftHlsUrl] = useState('');
+  const [draftSources, setDraftSources] = useState<Record<VideoResolutionKey, string>>({
+    '1080p': '',
+    '720p': '',
+    '480p': '',
+    '360p': '',
+  });
+  const [qualityEditorNotice, setQualityEditorNotice] = useState<string | null>(null);
   const [subtitle, setSubtitle] = useState<string>('Off');
   const [audioTrack, setAudioTrack] = useState<string>('Hindi (Original)');
   const [aspectRatio, setAspectRatio] =
@@ -267,6 +294,12 @@ export function PlaybackModal({
   const latestTimeRef = useRef<number>(defaultStart);
   const resumeBannerTimerRef = useRef<number | null>(null);
   const pendingResumeTimeRef = useRef<number | null>(null);
+  const pendingQualitySwitchRef = useRef<{ time: number; shouldPlay: boolean } | null>(null);
+  const hlsInstanceRef = useRef<{
+    currentLevel: number;
+    nextLevel: number;
+    destroy: () => void;
+  } | null>(null);
   const lastTapRef = useRef<{ time: number; x: number } | null>(null);
   const touchSwipeRef = useRef<{
     startX: number;
@@ -274,7 +307,12 @@ export function PlaybackModal({
     startTime: number;
     swiping: boolean;
   } | null>(null);
+  const pinchZoomRef = useRef<{
+    startDist: number;
+    triggered: boolean;
+  } | null>(null);
   const didHold2xRef = useRef(false);
+  const initialQualityKeyRef = useRef<string>(episodeQualityKey);
   const prevEpisodeKeyRef = useRef<string>(
     `${isTrailer ? 'trailer' : (episode?.id ?? 'default')}-${resolvedInitialUrl}`
   );
@@ -285,11 +323,18 @@ export function PlaybackModal({
     latestTimeRef.current = currentTime;
   }, [currentTime]);
 
-  // Restore persisted user preferences and saved progress map on mount
+  // Restore persisted user preferences, custom multi-res mappings, and saved progress map on mount
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const timer = window.setTimeout(() => {
       setSavedProgressMap(readAllSavedEpisodeProgress());
+      const savedQualityConfigs = readCustomQualityConfigs();
+      setCustomQualityConfigs(savedQualityConfigs);
+      const customForCurrent = savedQualityConfigs[initialQualityKeyRef.current];
+      if (customForCurrent?.hlsUrl) {
+        setActiveUrl(customForCurrent.hlsUrl);
+        setUrlInput(customForCurrent.hlsUrl);
+      }
       try {
         const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
         if (!raw) return;
@@ -448,6 +493,18 @@ export function PlaybackModal({
       setDetectedVideoHeight(null);
       setDetectedAudioList(null);
       setDetectedSubtitleList(null);
+      setHlsLevels([]);
+      setActiveHlsLevelIndex(-1);
+      setSelectedQualityId('auto');
+      setShowQualitySourceEditor(false);
+      setQualityEditorNotice(null);
+      const savedConfigs = readCustomQualityConfigs();
+      setCustomQualityConfigs(savedConfigs);
+      const epCustom = savedConfigs[episodeQualityKey];
+      if (epCustom?.hlsUrl) {
+        setActiveUrl(epCustom.hlsUrl);
+        setUrlInput(epCustom.hlsUrl);
+      }
       setSavedProgressMap(readAllSavedEpisodeProgress());
       if (episode?.season) {
         setSelectorSeason(episode.season);
@@ -463,7 +520,14 @@ export function PlaybackModal({
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [episode?.durationSeconds, episode?.id, episode?.season, isTrailer, resolvedInitialUrl]);
+  }, [
+    episode?.durationSeconds,
+    episode?.id,
+    episode?.season,
+    episodeQualityKey,
+    isTrailer,
+    resolvedInitialUrl,
+  ]);
 
   // Persist current playback timestamp periodically for Resume Playback
   useEffect(() => {
@@ -482,27 +546,163 @@ export function PlaybackModal({
     !mediaLoadError;
   const isEmbedVideo = parsedSource.kind === 'embed' && Boolean(parsedSource.embedUrl);
 
-  // Filter quality levels, audio tracks, and subtitles to those available in the active source
-  const availableQualityOptions = useMemo(() => {
-    if (!isNativeVideo) return QUALITY_MENU_OPTIONS;
-    if (detectedVideoHeight && detectedVideoHeight >= 2160) {
-      return QUALITY_MENU_OPTIONS;
+  const mergedEpisodeSources = useMemo<VideoSourcesMap>(() => {
+    const custom = customQualityConfigs[episodeQualityKey];
+    return {
+      ...(episode?.videoSources ?? {}),
+      ...(custom?.sources ?? {}),
+    };
+  }, [customQualityConfigs, episode?.videoSources, episodeQualityKey]);
+
+  const multiSourceSummary = useMemo(
+    () =>
+      buildMultiSourceQualityOptions(
+        mergedEpisodeSources,
+        parsedSource.kind === 'direct' ? (episode?.videoUrl ?? parsedSource.safeUrl) : parsedSource.safeUrl,
+        detectedVideoHeight
+      ),
+    [detectedVideoHeight, episode?.videoUrl, mergedEpisodeSources, parsedSource.kind, parsedSource.safeUrl]
+  );
+
+  // Build real Video Quality options from either live HLS manifest levels or per-resolution URLs (1080p/720p/480p/360p)
+  const availableQualityOptions = useMemo<QualityOptionItem[]>(() => {
+    if (parsedSource.kind === 'hls' && hlsLevels.length > 0) {
+      return buildHlsQualityOptions(hlsLevels, activeHlsLevelIndex);
     }
-    if (detectedVideoHeight && detectedVideoHeight > 0 && detectedVideoHeight <= 720) {
-      return [
-        { label: 'Auto (720p)', badge: 'HD' as const },
-        { label: '720p HD', badge: 'HD' as const },
-        { label: '480p Data Saver', badge: 'SD' as const },
-      ];
+    return multiSourceSummary.options;
+  }, [activeHlsLevelIndex, hlsLevels, multiSourceSummary.options, parsedSource.kind]);
+
+  const activeQualityOption = useMemo(() => {
+    const byId = availableQualityOptions.find((opt) => opt.id === selectedQualityId && opt.available);
+    if (byId) return byId;
+    return availableQualityOptions[0];
+  }, [availableQualityOptions, selectedQualityId]);
+
+  const effectiveQualityLabel = activeQualityOption?.label ?? qualityLabel;
+  const effectiveQualityShortLabel = activeQualityOption?.shortLabel ?? qualityBadge;
+  const hasRealMultiResolution =
+    (parsedSource.kind === 'hls' && hlsLevels.length > 1) ||
+    multiSourceSummary.hasMultipleSources;
+
+  const openQualitySourceEditor = () => {
+    const custom = customQualityConfigs[episodeQualityKey];
+    setDraftHlsUrl(custom?.hlsUrl ?? episode?.hlsUrl ?? '');
+    setDraftSources({
+      '1080p': custom?.sources?.['1080p'] ?? episode?.videoSources?.['1080p'] ?? (episode?.videoUrl ?? ''),
+      '720p': custom?.sources?.['720p'] ?? episode?.videoSources?.['720p'] ?? '',
+      '480p': custom?.sources?.['480p'] ?? episode?.videoSources?.['480p'] ?? '',
+      '360p': custom?.sources?.['360p'] ?? episode?.videoSources?.['360p'] ?? '',
+    });
+    setQualityEditorNotice(null);
+    setShowQualitySourceEditor(true);
+  };
+
+  const handleSelectQualityOption = (opt: QualityOptionItem) => {
+    if (!opt.available) {
+      openQualitySourceEditor();
+      setQualityEditorNotice(
+        `Add a ${opt.shortLabel} stream URL or an HLS (.m3u8) playlist below to enable ${opt.shortLabel}.`
+      );
+      return;
     }
-    if (parsedSource.kind === 'direct') {
-      return [
-        { label: 'Auto (1080p)', badge: 'HD' as const },
-        { label: '1080p Full HD', badge: 'HD' as const },
-      ];
+
+    setSelectedQualityId(opt.id);
+    setQualityLabel(opt.label);
+    setQualityBadge(opt.badge);
+
+    // 1. Live HLS adaptive bitrate switching via hls.js
+    if (parsedSource.kind === 'hls' && typeof opt.hlsLevel === 'number') {
+      const hls = hlsInstanceRef.current;
+      if (hls) {
+        hls.currentLevel = opt.hlsLevel;
+      }
+      showGesturePill('center', `Quality: ${opt.label}`);
+      setSettingsSlideDir(-1);
+      setSettingsView('main');
+      return;
     }
-    return QUALITY_MENU_OPTIONS.filter((opt) => opt.badge !== '4K');
-  }, [isNativeVideo, detectedVideoHeight, parsedSource.kind]);
+
+    // 2. Seamless multi-resolution URL switching preserving exact playback position
+    if (opt.url && opt.url !== activeUrl) {
+      const videoEl = videoRef.current;
+      const resumePos = videoEl && Number.isFinite(videoEl.currentTime)
+        ? videoEl.currentTime
+        : latestTimeRef.current;
+      const shouldPlay = videoEl ? !videoEl.paused : isPlaying;
+      pendingQualitySwitchRef.current = { time: resumePos, shouldPlay };
+      setMediaLoadError(false);
+      setIsBuffering(true);
+      setActiveUrl(opt.url);
+      setUrlInput(opt.url);
+      showGesturePill('center', `Switching to ${opt.label}`);
+    } else {
+      showGesturePill('center', `Quality: ${opt.label}`);
+    }
+
+    setSettingsSlideDir(-1);
+    setSettingsView('main');
+  };
+
+  const handleSaveQualitySources = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanHls = draftHlsUrl.trim() ? sanitizeHttpUrl(draftHlsUrl.trim()) : null;
+    if (draftHlsUrl.trim() && !cleanHls) {
+      setQualityEditorNotice('Enter a valid http:// or https:// HLS (.m3u8) URL.');
+      return;
+    }
+
+    const nextSources: VideoSourcesMap = {};
+    for (const tier of RESOLUTION_LADDER) {
+      const raw = draftSources[tier.key]?.trim();
+      if (!raw) continue;
+      const safe = sanitizeHttpUrl(raw);
+      if (!safe) {
+        setQualityEditorNotice(`Invalid URL for ${tier.shortLabel}. Use a full https:// link.`);
+        return;
+      }
+      nextSources[tier.key] = safe;
+    }
+
+    const updatedConfigs = saveCustomQualityConfig(episodeQualityKey, {
+      hlsUrl: cleanHls ?? undefined,
+      sources: nextSources,
+    });
+    setCustomQualityConfigs(updatedConfigs);
+    setQualityEditorNotice(null);
+    setShowQualitySourceEditor(false);
+
+    const videoEl = videoRef.current;
+    const resumePos = videoEl && Number.isFinite(videoEl.currentTime)
+      ? videoEl.currentTime
+      : latestTimeRef.current;
+    const shouldPlay = videoEl ? !videoEl.paused : isPlaying;
+
+    if (cleanHls && cleanHls !== activeUrl) {
+      pendingQualitySwitchRef.current = { time: resumePos, shouldPlay };
+      setSelectedQualityId('auto');
+      setMediaLoadError(false);
+      setIsBuffering(true);
+      setActiveUrl(cleanHls);
+      setUrlInput(cleanHls);
+      showGesturePill('center', 'Adaptive HLS Stream Loaded');
+      return;
+    }
+
+    const firstLinked = RESOLUTION_LADDER.find((t) => Boolean(nextSources[t.key]));
+    if (firstLinked && nextSources[firstLinked.key] && nextSources[firstLinked.key] !== activeUrl) {
+      pendingQualitySwitchRef.current = { time: resumePos, shouldPlay };
+      setSelectedQualityId(firstLinked.key);
+      setQualityLabel(firstLinked.label);
+      setQualityBadge(firstLinked.badge);
+      setMediaLoadError(false);
+      setIsBuffering(true);
+      setActiveUrl(nextSources[firstLinked.key]!);
+      setUrlInput(nextSources[firstLinked.key]!);
+      showGesturePill('center', `Multi-Resolution Sources Saved`);
+    } else {
+      showGesturePill('center', 'Resolution URLs Saved');
+    }
+  };
 
   const availableAudioOptions = useMemo(() => {
     if (detectedAudioList && detectedAudioList.length > 0) {
@@ -546,12 +746,49 @@ export function PlaybackModal({
     setShowControls(true);
     if (hideTimerRef.current) {
       window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
     }
-    if (isPlaying && (!openPanel || openPanel === 'episodes')) {
+    if (isPlaying && !isSeeking && (!openPanel || openPanel === 'episodes')) {
       hideTimerRef.current = window.setTimeout(() => {
         setShowControls(false);
-      }, 3800);
+        hideTimerRef.current = null;
+      }, 3000);
     }
+  };
+
+  // Automatically hide all controls and overlays after 3 seconds of inactivity during playback
+  useEffect(() => {
+    if (hideTimerRef.current) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    if (
+      !isEmbedVideo &&
+      showControls &&
+      isPlaying &&
+      !isSeeking &&
+      (!openPanel || openPanel === 'episodes')
+    ) {
+      hideTimerRef.current = window.setTimeout(() => {
+        setShowControls(false);
+        hideTimerRef.current = null;
+      }, 3000);
+    }
+    return () => {
+      if (hideTimerRef.current) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+    };
+  }, [showControls, isPlaying, isSeeking, openPanel, isEmbedVideo]);
+
+  const toggleZoomToFill = () => {
+    setAspectRatio((prev) => {
+      const next = prev === 'Fill / Crop' ? 'Fit (Default)' : 'Fill / Crop';
+      showGesturePill('center', next === 'Fill / Crop' ? 'Zoomed to Fill' : 'Fit to Screen');
+      return next;
+    });
+    revealControls();
   };
 
   const closeEpisodesDrawer = () => {
@@ -693,42 +930,73 @@ export function PlaybackModal({
     }
   };
 
-  // Attach HLS or direct HTML5 video stream when applicable
+  // Attach HLS (with live multi-resolution ABR level control) or direct HTML5 video stream
   useEffect(() => {
     const videoEl = videoRef.current;
     if (!videoEl || !parsedSource.safeUrl || mediaLoadError) return;
     if (parsedSource.kind !== 'direct' && parsedSource.kind !== 'hls') return;
 
-    let hlsInstance: { destroy: () => void } | null = null;
+    let hlsInstance: {
+      currentLevel: number;
+      nextLevel: number;
+      destroy: () => void;
+    } | null = null;
     let cancelled = false;
 
     const attachSource = async () => {
+      setHlsLevels([]);
+      setActiveHlsLevelIndex(-1);
+
       if (parsedSource.kind === 'hls') {
-        if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
-          videoEl.src = parsedSource.safeUrl!;
-        } else {
-          try {
-            const mod = await import('hls.js');
-            const Hls = mod.default;
-            if (cancelled) return;
-            if (Hls.isSupported()) {
-              const hls = new Hls({ enableWorker: true });
-              hls.loadSource(parsedSource.safeUrl!);
-              hls.attachMedia(videoEl);
-              hls.on(Hls.Events.ERROR, (_evt, data) => {
-                if (data.fatal) {
-                  setMediaLoadError(true);
-                }
-              });
-              hlsInstance = hls;
+        try {
+          const mod = await import('hls.js');
+          const Hls = mod.default;
+          if (cancelled) return;
+          if (Hls.isSupported()) {
+            const hls = new Hls({
+              enableWorker: true,
+              capLevelToPlayerSize: false,
+            });
+            hls.loadSource(parsedSource.safeUrl!);
+            hls.attachMedia(videoEl);
+            hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
+              if (cancelled) return;
+              const levels: HlsLevelSummary[] = (data.levels ?? []).map((lvl, idx) => ({
+                index: idx,
+                height: lvl.height || 0,
+                width: lvl.width || 0,
+                bitrate: lvl.bitrate || 0,
+              }));
+              setHlsLevels(levels);
+              setActiveHlsLevelIndex(hls.currentLevel);
+            });
+            hls.on(Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
+              if (cancelled) return;
+              setActiveHlsLevelIndex(data.level);
+            });
+            hls.on(Hls.Events.ERROR, (_evt, data) => {
+              if (data.fatal) {
+                setMediaLoadError(true);
+              }
+            });
+            hlsInstance = hls;
+            hlsInstanceRef.current = hls;
+          } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+            videoEl.src = parsedSource.safeUrl!;
+          } else {
+            setMediaLoadError(true);
+          }
+        } catch {
+          if (!cancelled) {
+            if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+              videoEl.src = parsedSource.safeUrl!;
             } else {
               setMediaLoadError(true);
             }
-          } catch {
-            if (!cancelled) setMediaLoadError(true);
           }
         }
       } else {
+        hlsInstanceRef.current = null;
         videoEl.src = parsedSource.safeUrl!;
       }
 
@@ -736,9 +1004,14 @@ export function PlaybackModal({
         videoEl.volume = volume;
         videoEl.muted = muted;
         videoEl.playbackRate = effectiveSpeed;
-        videoEl.play().catch(() => {
-          // Autoplay may be blocked by browser policy; user can click play
-        });
+        const shouldAutoPlay = pendingQualitySwitchRef.current
+          ? pendingQualitySwitchRef.current.shouldPlay
+          : true;
+        if (shouldAutoPlay) {
+          videoEl.play().catch(() => {
+            // Autoplay may be blocked by browser policy; user can click play
+          });
+        }
       }
     };
 
@@ -748,6 +1021,9 @@ export function PlaybackModal({
       cancelled = true;
       if (hlsInstance) {
         hlsInstance.destroy();
+      }
+      if (hlsInstanceRef.current === hlsInstance) {
+        hlsInstanceRef.current = null;
       }
       videoEl.removeAttribute('src');
       videoEl.load();
@@ -1129,7 +1405,25 @@ export function PlaybackModal({
       revealControls();
       return;
     }
-    if (openPanel || isEmbedVideo || e.touches.length !== 1) return;
+    if (openPanel || isEmbedVideo) return;
+
+    // Two-finger pinch gesture toggles Zoom-to-Fill vs Original Aspect Ratio
+    if (e.touches.length === 2) {
+      touchSwipeRef.current = null;
+      if (holdTimerRef.current) {
+        window.clearTimeout(holdTimerRef.current);
+        holdTimerRef.current = null;
+      }
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchZoomRef.current = {
+        startDist: Math.hypot(dx, dy),
+        triggered: false,
+      };
+      return;
+    }
+
+    if (e.touches.length !== 1) return;
     const touch = e.touches[0];
     touchSwipeRef.current = {
       startX: touch.clientX,
@@ -1140,6 +1434,25 @@ export function PlaybackModal({
   };
 
   const handleStageTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && pinchZoomRef.current && !pinchZoomRef.current.triggered) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const delta = dist - pinchZoomRef.current.startDist;
+      if (Math.abs(delta) > 36) {
+        pinchZoomRef.current.triggered = true;
+        didHold2xRef.current = true;
+        if (delta > 0) {
+          setAspectRatio('Fill / Crop');
+          showGesturePill('center', 'Zoomed to Fill');
+        } else {
+          setAspectRatio('Fit (Default)');
+          showGesturePill('center', 'Fit to Screen');
+        }
+      }
+      return;
+    }
+
     const swipe = touchSwipeRef.current;
     if (!swipe || isScreenLocked || isHolding2x || e.touches.length !== 1) return;
     const touch = e.touches[0];
@@ -1166,6 +1479,9 @@ export function PlaybackModal({
   };
 
   const handleStageTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length < 2) {
+      pinchZoomRef.current = null;
+    }
     const swipe = touchSwipeRef.current;
     touchSwipeRef.current = null;
     if (!swipe || !swipe.swiping || e.changedTouches.length === 0) return;
@@ -1476,6 +1792,13 @@ export function PlaybackModal({
         return;
       }
 
+      // 7b. Z: Toggle Zoom-to-Fill vs Original Aspect Ratio
+      if (!e.shiftKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        toggleZoomToFill();
+        return;
+      }
+
       // 8. C: Toggle Subtitles / Closed Captions
       if (!e.shiftKey && e.key.toLowerCase() === 'c') {
         e.preventDefault();
@@ -1704,7 +2027,7 @@ export function PlaybackModal({
       role={standalone ? undefined : 'dialog'}
       aria-modal={standalone ? undefined : true}
       aria-label={`Panchayat - ${episodeLabel}`}
-      className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-black text-[#F5F5F5]"
+      className="fixed inset-0 z-50 flex h-[100dvh] w-[100vw] flex-col overflow-hidden bg-black text-[#F5F5F5]"
     >
       {/* Expandable Universal Video URL Loader Bar */}
       {openPanel === 'url' && !isScreenLocked && (
@@ -1779,7 +2102,7 @@ export function PlaybackModal({
         onContextMenu={(e) => {
           if (!isEmbedVideo) e.preventDefault();
         }}
-        className="relative flex-1 overflow-hidden bg-black select-none"
+        className="relative flex h-full w-full flex-1 items-center justify-center overflow-hidden bg-black select-none"
       >
         {/* LAYER 1: Real Video / Embed / Poster Frame */}
         {isEmbedVideo && parsedSource.embedUrl ? (
@@ -1810,7 +2133,24 @@ export function PlaybackModal({
               if (Number.isFinite(v.duration) && v.duration > 0) {
                 setDuration(v.duration);
               }
-              if (
+              if (pendingQualitySwitchRef.current !== null) {
+                const { time, shouldPlay } = pendingQualitySwitchRef.current;
+                pendingQualitySwitchRef.current = null;
+                if (time > 0 && (!Number.isFinite(v.duration) || time < v.duration - 2)) {
+                  try {
+                    v.currentTime = time;
+                    setCurrentTime(time);
+                  } catch {
+                    // Ignore early seek restriction
+                  }
+                }
+                v.playbackRate = effectiveSpeed;
+                if (shouldPlay) {
+                  v.play().catch(() => {});
+                } else {
+                  v.pause();
+                }
+              } else if (
                 pendingResumeTimeRef.current !== null &&
                 pendingResumeTimeRef.current > 0 &&
                 (!Number.isFinite(v.duration) || pendingResumeTimeRef.current < v.duration - 10)
@@ -1994,20 +2334,20 @@ export function PlaybackModal({
           )}
         </AnimatePresence>
 
-        {/* Subtle Top & Bottom Overlays for Control Legibility */}
+        {/* Seamless Transparent Top & Bottom Gradients (Zero Hard Rectangular Edges) */}
         {!isEmbedVideo && !isScreenLocked && (
           <>
             <div
               aria-hidden="true"
               style={controlsOffsetStyle}
-              className={`pointer-events-none absolute left-0 top-0 h-24 bg-black/45 ${
+              className={`pointer-events-none absolute left-0 top-0 h-28 bg-[linear-gradient(180deg,rgba(0,0,0,0.52)_0%,rgba(0,0,0,0.22)_46%,rgba(0,0,0,0.04)_78%,rgba(0,0,0,0)_100%)] transition-[opacity,right] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] sm:h-36 ${
                 areControlsVisible ? 'opacity-100' : 'opacity-0'
               }`}
             />
             <div
               aria-hidden="true"
               style={controlsOffsetStyle}
-              className={`pointer-events-none absolute bottom-0 left-0 h-28 bg-black/55 ${
+              className={`pointer-events-none absolute bottom-0 left-0 h-32 bg-[linear-gradient(0deg,rgba(0,0,0,0.62)_0%,rgba(0,0,0,0.28)_44%,rgba(0,0,0,0.06)_76%,rgba(0,0,0,0)_100%)] transition-[opacity,right] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] sm:h-40 ${
                 areControlsVisible ? 'opacity-100' : 'opacity-0'
               }`}
             />
@@ -2174,8 +2514,8 @@ export function PlaybackModal({
             style={controlsOffsetStyle}
             className={`absolute left-0 top-0 z-30 flex items-start justify-between transition-[opacity,transform,padding,right] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               isFullscreenOrLandscape
-                ? 'gap-3 px-[max(14px,env(safe-area-inset-left))] pr-[max(14px,env(safe-area-inset-right))] pt-[max(14px,env(safe-area-inset-top))] sm:gap-4 sm:px-7 sm:pt-5'
-                : 'gap-2.5 px-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] pt-[max(10px,env(safe-area-inset-top))] sm:gap-3.5 sm:px-5 sm:pt-3.5'
+                ? 'gap-3 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-[max(12px,env(safe-area-inset-top))] sm:gap-4 sm:pl-[max(24px,env(safe-area-inset-left))] sm:pr-[max(24px,env(safe-area-inset-right))] sm:pt-[max(18px,env(safe-area-inset-top))]'
+                : 'gap-2.5 pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] pt-[max(10px,env(safe-area-inset-top))] sm:gap-3.5 sm:pl-[max(20px,env(safe-area-inset-left))] sm:pr-[max(20px,env(safe-area-inset-right))] sm:pt-[max(14px,env(safe-area-inset-top))]'
             } ${
               areControlsVisible || isEmbedVideo
                 ? 'translate-y-0 opacity-100'
@@ -2192,7 +2532,7 @@ export function PlaybackModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Back to Panchayat details"
-                className={`relative flex shrink-0 items-center justify-center rounded-full bg-transparent text-[#FFFFFF] transition-[width,height,background-color,color,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] after:absolute after:-inset-[2px] after:content-[''] hover:bg-[rgba(255,255,255,0.08)] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white ${
+                className={`relative flex shrink-0 items-center justify-center rounded-full border border-white/[0.10] bg-black/22 text-[#FFFFFF] backdrop-blur-md transition-[width,height,background-color,border-color,color,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] after:absolute after:-inset-[2px] after:content-[''] hover:border-white/25 hover:bg-white/[0.16] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white ${
                   isFullscreenOrLandscape
                     ? 'h-[40px] w-[40px] max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px]'
                     : 'h-[34px] w-[34px] sm:h-[36px] sm:w-[36px]'
@@ -2201,13 +2541,13 @@ export function PlaybackModal({
                 <ArrowLeft
                   className={`transition-[width,height] duration-250 ${
                     isFullscreenOrLandscape
-                      ? 'h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]'
-                      : 'h-[18px] w-[18px] sm:h-[20px] sm:w-[20px]'
+                      ? 'h-[20px] w-[20px] max-lg:landscape:h-[18px] max-lg:landscape:w-[18px]'
+                      : 'h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]'
                   }`}
                   strokeWidth={2}
                 />
               </button>
-              <div className="min-w-0 flex-1 pr-1">
+              <div className="min-w-0 flex-1 pr-1 [text-shadow:0_1px_6px_rgba(0,0,0,0.68)]">
                 <h1
                   className={`break-words font-display font-bold leading-tight tracking-tight text-[#F5F5F5] transition-[font-size] duration-250 ${
                     isFullscreenOrLandscape
@@ -2218,7 +2558,7 @@ export function PlaybackModal({
                   Panchayat
                 </h1>
                 <p
-                  className={`mt-0.5 break-words font-medium leading-snug text-[#A1A1AA] transition-[font-size] duration-250 ${
+                  className={`mt-0.5 break-words font-medium leading-snug text-white/80 transition-[font-size] duration-250 ${
                     isFullscreenOrLandscape
                       ? 'line-clamp-2 text-xs sm:line-clamp-1 sm:text-[14px] max-lg:landscape:line-clamp-1 max-lg:landscape:text-[12px]'
                       : 'line-clamp-2 text-[11.5px] sm:line-clamp-none sm:text-[13px]'
@@ -2233,7 +2573,7 @@ export function PlaybackModal({
             <div
               className={`flex shrink-0 items-center transition-[gap] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 isFullscreenOrLandscape
-                  ? 'gap-[10px] sm:gap-[12px] max-lg:landscape:gap-[8px]'
+                  ? 'gap-[8px] sm:gap-[10px] max-lg:landscape:gap-[7px]'
                   : 'gap-1.5 sm:gap-2'
               }`}
             >
@@ -2260,14 +2600,14 @@ export function PlaybackModal({
                       }}
                       aria-label="Episodes"
                       aria-expanded={openPanel === 'episodes'}
-                      className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
+                      className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full border backdrop-blur-md transition-[background-color,border-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
                         openPanel === 'episodes'
-                          ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
-                          : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
+                          ? 'border-white/30 bg-white/[0.22] text-[#FFFFFF]'
+                          : 'border-white/[0.10] bg-black/22 text-[#FFFFFF] hover:border-white/25 hover:bg-white/[0.16]'
                       }`}
                     >
                       <ListVideo
-                        className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                        className="h-[20px] w-[20px] max-lg:landscape:h-[18px] max-lg:landscape:w-[18px]"
                         strokeWidth={1.9}
                       />
                     </button>
@@ -2294,14 +2634,14 @@ export function PlaybackModal({
                       }}
                       aria-label="Closed captions"
                       aria-expanded={openPanel === 'subtitles'}
-                      className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
+                      className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full border backdrop-blur-md transition-[background-color,border-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
                         openPanel === 'subtitles' || subtitle !== 'Off'
-                          ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
-                          : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
+                          ? 'border-white/30 bg-white/[0.22] text-[#FFFFFF]'
+                          : 'border-white/[0.10] bg-black/22 text-[#FFFFFF] hover:border-white/25 hover:bg-white/[0.16]'
                       }`}
                     >
                       <Captions
-                        className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                        className="h-[20px] w-[20px] max-lg:landscape:h-[18px] max-lg:landscape:w-[18px]"
                         strokeWidth={1.9}
                       />
                     </button>
@@ -2368,14 +2708,14 @@ export function PlaybackModal({
                   }}
                   aria-label="Settings"
                   aria-expanded={openPanel === 'settings'}
-                  className={`relative flex items-center justify-center rounded-full transition-[width,height,background-color,color,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white ${
+                  className={`relative flex items-center justify-center rounded-full border backdrop-blur-md transition-[width,height,background-color,border-color,color,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white ${
                     isFullscreenOrLandscape
                       ? 'h-[40px] w-[40px] max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px]'
                       : 'h-[34px] w-[34px] sm:h-[36px] sm:w-[36px]'
                   } ${
                     openPanel === 'settings'
-                      ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
-                      : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
+                      ? 'border-white/30 bg-white/[0.22] text-[#FFFFFF]'
+                      : 'border-white/[0.10] bg-black/22 text-[#FFFFFF] hover:border-white/25 hover:bg-white/[0.16]'
                   }`}
                 >
                   <Settings
@@ -2383,7 +2723,7 @@ export function PlaybackModal({
                       openPanel === 'settings' ? 'rotate-45' : 'rotate-0'
                     } ${
                       isFullscreenOrLandscape
-                        ? 'h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]'
+                        ? 'h-[20px] w-[20px] max-lg:landscape:h-[18px] max-lg:landscape:w-[18px]'
                         : 'h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]'
                     }`}
                     strokeWidth={1.9}
@@ -2407,14 +2747,14 @@ export function PlaybackModal({
                       onClick={togglePictureInPicture}
                       aria-label="Picture in Picture"
                       aria-pressed={isPip}
-                      className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
+                      className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full border backdrop-blur-md transition-[background-color,border-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
                         isPip
-                          ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
-                          : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
+                          ? 'border-white/30 bg-white/[0.22] text-[#FFFFFF]'
+                          : 'border-white/[0.10] bg-black/22 text-[#FFFFFF] hover:border-white/25 hover:bg-white/[0.16]'
                       }`}
                     >
                       <PictureInPicture2
-                        className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                        className="h-[20px] w-[20px] max-lg:landscape:h-[18px] max-lg:landscape:w-[18px]"
                         strokeWidth={1.9}
                       />
                     </button>
@@ -2441,14 +2781,14 @@ export function PlaybackModal({
                       }}
                       aria-label="External playback"
                       aria-expanded={openPanel === 'cast'}
-                      className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
+                      className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full border backdrop-blur-md transition-[background-color,border-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
                         openPanel === 'cast'
-                          ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
-                          : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
+                          ? 'border-white/30 bg-white/[0.22] text-[#FFFFFF]'
+                          : 'border-white/[0.10] bg-black/22 text-[#FFFFFF] hover:border-white/25 hover:bg-white/[0.16]'
                       }`}
                     >
                       <Cast
-                        className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                        className="h-[20px] w-[20px] max-lg:landscape:h-[18px] max-lg:landscape:w-[18px]"
                         strokeWidth={1.9}
                       />
                     </button>
@@ -2511,21 +2851,17 @@ export function PlaybackModal({
                 onClick={toggleFullscreen}
                 aria-label={isFullscreenOrLandscape ? 'Exit fullscreen' : 'Enter fullscreen'}
                 aria-pressed={isFullscreenOrLandscape}
-                className={`relative flex items-center justify-center rounded-full transition-[width,height,background-color,color,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white ${
+                className={`relative flex items-center justify-center rounded-full border backdrop-blur-md transition-[width,height,background-color,border-color,color,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white ${
                   isFullscreenOrLandscape
-                    ? 'h-[40px] w-[40px] max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px]'
-                    : 'h-[34px] w-[34px] sm:h-[36px] sm:w-[36px]'
-                } ${
-                  isFullscreenOrLandscape
-                    ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
-                    : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
+                    ? 'h-[40px] w-[40px] border-white/[0.14] bg-black/26 text-[#FFFFFF] hover:border-white/30 hover:bg-white/[0.18] max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px]'
+                    : 'h-[34px] w-[34px] border-white/[0.10] bg-black/22 text-[#FFFFFF] hover:border-white/25 hover:bg-white/[0.16] sm:h-[36px] sm:w-[36px]'
                 }`}
               >
                 {isFullscreenOrLandscape ? (
                   <Minimize2
                     className={`transition-[width,height] duration-250 ${
                       isFullscreenOrLandscape
-                        ? 'h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]'
+                        ? 'h-[20px] w-[20px] max-lg:landscape:h-[18px] max-lg:landscape:w-[18px]'
                         : 'h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]'
                     }`}
                     strokeWidth={1.9}
@@ -2534,7 +2870,7 @@ export function PlaybackModal({
                   <Maximize2
                     className={`transition-[width,height] duration-250 ${
                       isFullscreenOrLandscape
-                        ? 'h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]'
+                        ? 'h-[20px] w-[20px] max-lg:landscape:h-[18px] max-lg:landscape:w-[18px]'
                         : 'h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]'
                     }`}
                     strokeWidth={1.9}
@@ -3083,7 +3419,7 @@ export function PlaybackModal({
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5 text-[#A1A1AA]">
                             <span className="text-[13px] max-lg:landscape:text-[12px]">
-                              {qualityLabel}
+                              {effectiveQualityLabel}
                             </span>
                             <ChevronRight className="h-[15px] w-[15px] text-[#A1A1AA]" strokeWidth={2} />
                           </div>
@@ -3344,41 +3680,149 @@ export function PlaybackModal({
                         className="space-y-1"
                       >
                         {availableQualityOptions.map((opt) => {
-                          const selected = qualityLabel === opt.label;
+                          const selected = activeQualityOption?.id === opt.id;
                           return (
                             <button
-                              key={opt.label}
+                              key={opt.id}
                               type="button"
                               role="menuitemradio"
                               aria-checked={selected}
-                              onClick={() => {
-                                setQualityLabel(opt.label);
-                                setQualityBadge(opt.badge);
-                                triggerPreviewBuffer(420);
-                                setSettingsSlideDir(-1);
-                                setSettingsView('main');
-                              }}
-                              className={`flex min-h-[42px] w-full items-center justify-between rounded-[11px] px-3.5 py-2 text-left text-[13.5px] font-medium transition-all duration-150 active:scale-[0.99] max-lg:landscape:min-h-[36px] max-lg:landscape:text-[12.5px] ${
+                              onClick={() => handleSelectQualityOption(opt)}
+                              className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[11px] px-3.5 py-2 text-left text-[13.5px] font-medium transition-all duration-150 active:scale-[0.99] max-lg:landscape:min-h-[38px] max-lg:landscape:text-[12.5px] ${
                                 selected
                                   ? 'bg-white/[0.11] text-white'
-                                  : 'text-[#F5F5F5] hover:bg-white/[0.06]'
+                                  : opt.available
+                                    ? 'text-[#F5F5F5] hover:bg-white/[0.06]'
+                                    : 'text-[#A1A1AA] hover:bg-white/[0.04]'
                               }`}
                             >
-                              <div className="flex items-center gap-2">
-                                <span>{opt.label}</span>
-                                <span className="rounded-[5px] border border-white/20 bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[#E4E4E7]">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span className="truncate">{opt.label}</span>
+                                <span className="shrink-0 rounded-[5px] border border-white/20 bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[#E4E4E7]">
                                   {opt.badge}
                                 </span>
+                                {opt.subtitle && (
+                                  <span className="truncate text-[11px] font-normal text-[#A1A1AA]">
+                                    {opt.subtitle}
+                                  </span>
+                                )}
                               </div>
-                              {selected && (
+                              {selected ? (
                                 <Check
                                   className="h-[17px] w-[17px] shrink-0 text-[#FFFFFF]"
                                   strokeWidth={2.3}
                                 />
-                              )}
+                              ) : !opt.available ? (
+                                <span className="shrink-0 rounded-[6px] border border-white/15 bg-white/[0.05] px-2 py-0.5 text-[10.5px] font-medium text-[#D4D4D8]">
+                                  Add URL
+                                </span>
+                              ) : null}
                             </button>
                           );
                         })}
+
+                        {/* Multi-Resolution Source Manager (HLS .m3u8 or 1080p/720p/480p/360p URLs) */}
+                        <div className="mt-2 border-t border-white/[0.08] pt-2">
+                          {!showQualitySourceEditor ? (
+                            <div className="flex items-center justify-between gap-2 px-1">
+                              <span className="text-[11.5px] text-[#A1A1AA]">
+                                {hasRealMultiResolution
+                                  ? 'Multi-resolution active'
+                                  : 'Single-resolution source stream'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={openQualitySourceEditor}
+                                className="inline-flex items-center gap-1.5 rounded-[8px] border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[11.5px] font-semibold text-[#F5F5F5] transition-colors hover:bg-white/[0.12]"
+                              >
+                                <Link2 className="h-3.5 w-3.5" strokeWidth={2} />
+                                <span>Resolution URLs</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <form
+                              onSubmit={handleSaveQualitySources}
+                              className="space-y-2 rounded-[10px] border border-white/[0.1] bg-black/40 p-2.5"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="text-[12px] font-semibold text-[#F5F5F5]">
+                                  Link Multi-Resolution URLs
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setShowQualitySourceEditor(false);
+                                    setQualityEditorNotice(null);
+                                  }}
+                                  aria-label="Close resolution URLs editor"
+                                  className="rounded-md p-1 text-[#A1A1AA] hover:bg-white/10 hover:text-white"
+                                >
+                                  <X className="h-3.5 w-3.5" strokeWidth={2} />
+                                </button>
+                              </div>
+
+                              <div>
+                                <label className="mb-1 block text-[11px] font-medium text-[#A1A1AA]">
+                                  Adaptive HLS Master (.m3u8) — Recommended
+                                </label>
+                                <input
+                                  type="url"
+                                  value={draftHlsUrl}
+                                  onChange={(e) => setDraftHlsUrl(e.target.value)}
+                                  placeholder="https://cdn.example.com/episode/master.m3u8"
+                                  className="w-full rounded-[7px] border border-white/15 bg-black/60 px-2.5 py-1.5 text-[12px] text-[#F5F5F5] placeholder-[#71717A] focus:border-white/50 focus:outline-none"
+                                />
+                              </div>
+
+                              <div className="grid grid-cols-1 gap-1.5">
+                                {RESOLUTION_LADDER.map((tier) => (
+                                  <div key={tier.key} className="flex items-center gap-2">
+                                    <span className="w-[46px] shrink-0 text-[11.5px] font-semibold text-[#D4D4D8] tabular-nums">
+                                      {tier.shortLabel}
+                                    </span>
+                                    <input
+                                      type="url"
+                                      value={draftSources[tier.key]}
+                                      onChange={(e) =>
+                                        setDraftSources((prev) => ({
+                                          ...prev,
+                                          [tier.key]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder={`https://.../episode-${tier.shortLabel}.mp4`}
+                                      className="w-full rounded-[7px] border border-white/15 bg-black/60 px-2.5 py-1 text-[11.5px] text-[#F5F5F5] placeholder-[#71717A] focus:border-white/50 focus:outline-none"
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+
+                              {qualityEditorNotice && (
+                                <p className="text-[11px] text-[#FCD34D]">
+                                  {qualityEditorNotice}
+                                </p>
+                              )}
+
+                              <div className="flex items-center justify-end gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setShowQualitySourceEditor(false);
+                                    setQualityEditorNotice(null);
+                                  }}
+                                  className="rounded-[7px] border border-white/15 px-2.5 py-1 text-[11.5px] font-medium text-[#D4D4D8] hover:bg-white/[0.08]"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="submit"
+                                  className="rounded-[7px] bg-white px-3 py-1 text-[11.5px] font-semibold text-black hover:bg-white/90"
+                                >
+                                  Save & Apply
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
                       </motion.div>
                     )}
 
@@ -3809,7 +4253,7 @@ export function PlaybackModal({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
               style={controlsOffsetStyle}
-              className="pointer-events-none absolute inset-y-0 left-0 z-20 flex items-center justify-center bg-black/25"
+              className="pointer-events-none absolute inset-y-0 left-0 z-20 flex items-center justify-center bg-transparent"
             >
               <PrimeLoadingSpinner size={56} strokeWidth={4.5} label="Buffering video" />
             </motion.div>
@@ -3905,7 +4349,7 @@ export function PlaybackModal({
                 aria-label={`Rewind ${seekDuration} seconds`}
                 className={`${
                   isCenterControlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
-                } relative flex items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-[2px] transition-[width,height,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white ${
+                } relative flex items-center justify-center rounded-full border border-white/20 bg-black/25 text-white backdrop-blur-md transition-[width,height,background-color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-white/35 hover:bg-black/40 focus-visible:outline-2 focus-visible:outline-white ${
                   isFullscreenOrLandscape
                     ? 'h-12 w-12 sm:h-14 sm:w-14'
                     : 'h-10 w-10 sm:h-12 sm:w-12'
@@ -3967,7 +4411,7 @@ export function PlaybackModal({
               aria-label={isPlaying ? 'Pause' : 'Play'}
               className={`${
                 isCenterControlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
-              } flex items-center justify-center rounded-full border border-white/35 bg-black/45 text-[#F5F5F5] backdrop-blur-[4px] transition-[width,height,transform,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-105 hover:bg-black/60 active:scale-95 focus-visible:outline-2 focus-visible:outline-white ${
+              } flex items-center justify-center rounded-full border border-white/30 bg-black/30 text-[#F5F5F5] backdrop-blur-md transition-[width,height,transform,background-color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-105 hover:border-white/45 hover:bg-black/45 active:scale-95 focus-visible:outline-2 focus-visible:outline-white ${
                 isFullscreenOrLandscape
                   ? 'h-16 w-16 sm:h-[72px] sm:w-[72px]'
                   : 'h-13 w-13 sm:h-15 sm:w-15'
@@ -4050,7 +4494,7 @@ export function PlaybackModal({
                 aria-label={`Forward ${seekDuration} seconds`}
                 className={`${
                   isCenterControlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
-                } relative flex items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-[2px] transition-[width,height,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white ${
+                } relative flex items-center justify-center rounded-full border border-white/20 bg-black/25 text-white backdrop-blur-md transition-[width,height,background-color,border-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-white/35 hover:bg-black/40 focus-visible:outline-2 focus-visible:outline-white ${
                   isFullscreenOrLandscape
                     ? 'h-12 w-12 sm:h-14 sm:w-14'
                     : 'h-10 w-10 sm:h-12 sm:w-12'
@@ -4122,8 +4566,8 @@ export function PlaybackModal({
             style={controlsOffsetStyle}
             className={`absolute bottom-0 left-0 z-20 transition-[opacity,transform,padding,right] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               isFullscreenOrLandscape
-                ? 'px-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pb-[max(14px,env(safe-area-inset-bottom))] pt-2 sm:px-8 sm:pb-5'
-                : 'px-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] pb-[max(10px,env(safe-area-inset-bottom))] pt-1.5 sm:px-5 sm:pb-3.5'
+                ? 'pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pb-[max(12px,env(safe-area-inset-bottom))] pt-2 sm:pl-[max(24px,env(safe-area-inset-left))] sm:pr-[max(24px,env(safe-area-inset-right))] sm:pb-[max(18px,env(safe-area-inset-bottom))]'
+                : 'pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] pb-[max(10px,env(safe-area-inset-bottom))] pt-1.5 sm:pl-[max(20px,env(safe-area-inset-left))] sm:pr-[max(20px,env(safe-area-inset-right))] sm:pb-[max(14px,env(safe-area-inset-bottom))]'
             } ${
               areControlsVisible
                 ? 'translate-y-0 opacity-100'
@@ -4139,7 +4583,7 @@ export function PlaybackModal({
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.15, ease: 'easeOut' }}
-                  className="pointer-events-auto absolute bottom-[calc(100%+14px)] left-3 z-30 sm:bottom-[calc(100%+16px)] sm:left-8"
+                  className="pointer-events-auto absolute bottom-[calc(100%+14px)] left-[max(16px,env(safe-area-inset-left))] z-30 sm:bottom-[calc(100%+16px)] sm:left-[max(24px,env(safe-area-inset-left))]"
                 >
                   <button
                     type="button"
@@ -4147,7 +4591,7 @@ export function PlaybackModal({
                       e.stopPropagation();
                       seekTo(skipCue.targetTime);
                     }}
-                    className={`inline-flex items-center gap-2 rounded-[8px] border border-[rgba(255,255,255,0.14)] bg-[rgba(20,23,28,0.94)] font-semibold text-[#F5F5F5] backdrop-blur-[20px] transition-all duration-250 hover:border-white hover:text-white ${
+                    className={`inline-flex items-center gap-2 rounded-[8px] border border-[rgba(255,255,255,0.14)] bg-[rgba(20,23,28,0.88)] font-semibold text-[#F5F5F5] backdrop-blur-md transition-all duration-250 hover:border-white hover:text-white ${
                       isFullscreenOrLandscape
                         ? 'h-[36px] px-3.5 text-[13px] max-lg:landscape:h-[32px] max-lg:landscape:px-3 max-lg:landscape:text-[12px]'
                         : 'h-[32px] px-3 text-[12px]'
@@ -4169,7 +4613,7 @@ export function PlaybackModal({
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.15, ease: 'easeOut' }}
-                  className="pointer-events-auto absolute bottom-[calc(100%+14px)] right-3 z-30 flex items-center gap-2 sm:bottom-[calc(100%+16px)] sm:right-8"
+                  className="pointer-events-auto absolute bottom-[calc(100%+14px)] right-[max(16px,env(safe-area-inset-right))] z-30 flex items-center gap-2 sm:bottom-[calc(100%+16px)] sm:right-[max(24px,env(safe-area-inset-right))]"
                 >
                   {autoPlayCountdown !== null && !autoPlayCancelled && (
                     <button
@@ -4312,10 +4756,10 @@ export function PlaybackModal({
               />
             </div>
 
-            {/* Bottom Timestamp (Left) + Lock / Speed / Quality / Volume (Right) */}
+            {/* Bottom Timestamp (Left) + Lock / Zoom-to-Fill / Speed / Quality / Volume (Right) */}
             <div className="mt-0.5 flex items-center justify-between gap-2 overflow-hidden sm:gap-3">
               {/* Left: Elapsed / Total Timestamp */}
-              <div className="flex min-w-0 items-center">
+              <div className="flex min-w-0 items-center [text-shadow:0_1px_5px_rgba(0,0,0,0.72)]">
                 <span
                   className={`whitespace-nowrap font-sans font-medium text-[#F5F5F5] tabular-nums transition-[font-size] duration-250 ${
                     isFullscreenOrLandscape ? 'text-[12px]' : 'text-[11px] sm:text-[12px]'
@@ -4325,12 +4769,12 @@ export function PlaybackModal({
                 </span>
               </div>
 
-              {/* Right: [Lock] [1.0x] [HD] [Volume] */}
+              {/* Right: [Lock] [Zoom/Fit] [1.0x] [HD] [Volume] */}
               <div
                 className={`flex shrink-0 items-center transition-[gap] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   isFullscreenOrLandscape
-                    ? 'gap-2.5 sm:gap-3.5'
-                    : 'gap-1.5 sm:gap-2.5'
+                    ? 'gap-2 sm:gap-3'
+                    : 'gap-1.5 sm:gap-2'
                 }`}
               >
                 <button
@@ -4341,12 +4785,32 @@ export function PlaybackModal({
                   }}
                   aria-label="Lock player controls"
                   title="Lock screen controls"
-                  className={`flex items-center justify-center rounded-full text-[#A1A1AA] transition-[width,height,background-color,color] duration-250 hover:bg-white/10 hover:text-[#F5F5F5] ${
+                  className={`flex items-center justify-center rounded-full border border-white/[0.10] bg-black/22 text-white/85 backdrop-blur-md transition-[width,height,background-color,border-color,color] duration-250 hover:border-white/25 hover:bg-white/[0.16] hover:text-[#FFFFFF] ${
                     isFullscreenOrLandscape ? 'h-8 w-8' : 'h-7 w-7 sm:h-8 sm:w-8'
                   }`}
                 >
                   <Lock
-                    className={isFullscreenOrLandscape ? 'h-[16px] w-[16px]' : 'h-[14px] w-[14px] sm:h-[15px] sm:w-[15px]'}
+                    className={isFullscreenOrLandscape ? 'h-[15px] w-[15px]' : 'h-[13.5px] w-[13.5px] sm:h-[14.5px] sm:w-[14.5px]'}
+                    strokeWidth={1.9}
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleZoomToFill}
+                  aria-label={aspectRatio === 'Fill / Crop' ? 'Fit video to original aspect ratio' : 'Zoom video to fill screen'}
+                  aria-pressed={aspectRatio === 'Fill / Crop'}
+                  title={aspectRatio === 'Fill / Crop' ? 'Fit to screen (Z)' : 'Zoom to fill (Z)'}
+                  className={`flex items-center justify-center rounded-full border backdrop-blur-md transition-[width,height,background-color,border-color,color] duration-250 ${
+                    isFullscreenOrLandscape ? 'h-8 w-8' : 'h-7 w-7 sm:h-8 sm:w-8'
+                  } ${
+                    aspectRatio === 'Fill / Crop'
+                      ? 'border-white/35 bg-white/[0.22] text-white'
+                      : 'border-white/[0.10] bg-black/22 text-white/85 hover:border-white/25 hover:bg-white/[0.16] hover:text-[#FFFFFF]'
+                  }`}
+                >
+                  <Scan
+                    className={isFullscreenOrLandscape ? 'h-[15px] w-[15px]' : 'h-[13.5px] w-[13.5px] sm:h-[14.5px] sm:w-[14.5px]'}
                     strokeWidth={1.9}
                   />
                 </button>
@@ -4360,14 +4824,14 @@ export function PlaybackModal({
                     setSpeed(SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length]);
                   }}
                   aria-label={`Playback speed ${effectiveSpeed}x`}
-                  className={`rounded-[6px] border font-sans font-semibold tabular-nums transition-all duration-250 ${
+                  className={`rounded-[6px] border font-sans font-semibold tabular-nums backdrop-blur-md transition-all duration-250 ${
                     isFullscreenOrLandscape
                       ? 'px-2 py-0.5 text-[12px]'
                       : 'px-1.5 py-0.5 text-[11px] sm:px-2 sm:text-[12px]'
                   } ${
                     isHolding2x
-                      ? 'border-white bg-white/20 text-white'
-                      : 'border-white/40 text-[#F5F5F5] hover:border-white/75 hover:bg-white/[0.08]'
+                      ? 'border-white bg-white/25 text-white'
+                      : 'border-white/25 bg-black/24 text-[#F5F5F5] hover:border-white/60 hover:bg-white/[0.14]'
                   }`}
                 >
                   {effectiveSpeed.toFixed(effectiveSpeed % 1 === 0 ? 1 : 2)}x
@@ -4380,14 +4844,14 @@ export function PlaybackModal({
                     setSettingsView('quality');
                     setOpenPanel('settings');
                   }}
-                  aria-label={`Video quality ${qualityLabel}`}
-                  className={`rounded-[6px] border border-white/40 font-sans font-bold tracking-wide text-[#F5F5F5] transition-all duration-250 hover:border-white/75 hover:bg-white/[0.08] ${
+                  aria-label={`Video quality ${effectiveQualityLabel}`}
+                  className={`rounded-[6px] border border-white/25 bg-black/24 font-sans font-bold tracking-wide text-[#F5F5F5] tabular-nums backdrop-blur-md transition-all duration-250 hover:border-white/60 hover:bg-white/[0.14] ${
                     isFullscreenOrLandscape
                       ? 'px-2 py-0.5 text-[12px]'
                       : 'px-1.5 py-0.5 text-[11px] sm:px-2 sm:text-[12px]'
                   }`}
                 >
-                  {qualityBadge}
+                  {effectiveQualityShortLabel}
                 </button>
 
                 <div className="group/vol flex items-center gap-1.5 sm:gap-2">
@@ -4411,18 +4875,18 @@ export function PlaybackModal({
                     type="button"
                     onClick={() => setMuted((prev) => !prev)}
                     aria-label={muted ? 'Unmute' : 'Mute'}
-                    className={`flex items-center justify-center rounded-full text-[#F5F5F5] transition-[width,height,background-color] duration-250 hover:bg-white/10 ${
+                    className={`flex items-center justify-center rounded-full border border-white/[0.10] bg-black/22 text-[#F5F5F5] backdrop-blur-md transition-[width,height,background-color,border-color] duration-250 hover:border-white/25 hover:bg-white/[0.16] ${
                       isFullscreenOrLandscape ? 'h-8 w-8' : 'h-7 w-7 sm:h-8 sm:w-8'
                     }`}
                   >
                     {muted || volume === 0 ? (
                       <VolumeX
-                        className={isFullscreenOrLandscape ? 'h-[18px] w-[18px]' : 'h-[16px] w-[16px] sm:h-[17px] sm:w-[17px]'}
+                        className={isFullscreenOrLandscape ? 'h-[17px] w-[17px]' : 'h-[15px] w-[15px] sm:h-[16px] sm:w-[16px]'}
                         strokeWidth={1.9}
                       />
                     ) : (
                       <Volume2
-                        className={isFullscreenOrLandscape ? 'h-[18px] w-[18px]' : 'h-[16px] w-[16px] sm:h-[17px] sm:w-[17px]'}
+                        className={isFullscreenOrLandscape ? 'h-[17px] w-[17px]' : 'h-[15px] w-[15px] sm:h-[16px] sm:w-[16px]'}
                         strokeWidth={1.9}
                       />
                     )}

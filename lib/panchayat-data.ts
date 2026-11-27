@@ -79,6 +79,8 @@ export interface EpisodeItem {
   audio: string;
   hasPrimeBag?: boolean;
   videoUrl?: string;
+  hlsUrl?: string;
+  videoSources?: Partial<Record<'1080p' | '720p' | '480p' | '360p', string>>;
   downloadUrl?: string;
   fileSize?: string;
 }
