@@ -1103,14 +1103,3 @@ export const RELATED_TITLES: RelatedTitle[] = [
     thumbnail: s1CoverBanner,
   },
 ];
-
-export const DESIGN_TOKENS = [
-  { name: 'Canvas Obsidian', token: '--pv-bg-canvas', hex: '#00050d', usage: 'Primary viewport background' },
-  { name: 'Card Surface', token: '--pv-bg-card', hex: '#0b0f16', usage: 'Details bordered cards' },
-  { name: 'Control Slate', token: '--pv-bg-control', hex: '#242c35', usage: 'Season dropdown & feedback CTA' },
-  { name: 'Sticky Tab Bar', token: '--pv-bg-tabs', hex: '#222933', usage: 'Sticky Episodes / Related / Details strip' },
-  { name: 'Coming Soon Mint', token: '--pv-accent-mint', hex: '#2de08d', usage: 'Release date & Trending callouts' },
-  { name: 'Apptile Cobalt', token: '--pv-brand-tile', hex: '#0578ff', usage: 'Prime Video Apptile icon' },
-  { name: 'Footer Link Blue', token: '--pv-link-blue', hex: '#79b8f3', usage: 'Terms, Feedback, Help links' },
-  { name: 'Muted Metadata', token: '--pv-text-muted', hex: '#9aa5b1', usage: 'Runtimes, release dates, studio' },
-];

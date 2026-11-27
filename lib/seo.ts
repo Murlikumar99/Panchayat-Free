@@ -49,7 +49,7 @@ export function getSiteUrl(): string {
   for (const candidate of candidates) {
     if (!candidate) continue;
     const trimmed = candidate.trim().replace(/\/+$/, '');
-    if (!trimmed || trimmed === 'MY_APP_URL') continue;
+    if (!trimmed) continue;
     try {
       const normalized = /^https?:\/\//i.test(trimmed)
         ? trimmed
