@@ -11,7 +11,7 @@
  *   - ffmpeg installed on PATH (`ffmpeg -version`)
  *
  * Usage examples:
- *   node scripts/transcode-multi-res.mjs --url "https://filestreamiibot.vercel.app/dl/104551?hash=AgADyh" --id s4-e1
+ *   node scripts/transcode-multi-res.mjs --url "https://cdn.example.com/episodes/s4-e1-source.mp4" --id s4-e1
  *   node scripts/transcode-multi-res.mjs --episode s4-e1 --mode hls
  *   node scripts/transcode-multi-res.mjs --episode s4-e1 --mode mp4
  *   node scripts/transcode-multi-res.mjs --episode s4-e1 --mode both

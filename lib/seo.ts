@@ -171,8 +171,7 @@ export function buildPanchayatJsonLd(siteUrl: string) {
           thumbnailUrl: heroImageUrl,
           uploadDate: '2026-11-26',
           duration: formatIsoDuration(trailerMeta?.durationSeconds ?? 102),
-          embedUrl: 'https://www.youtube.com/embed/36a-E7A35F8',
-          contentUrl: SEASON_5_TRAILER_URL,
+          ...(SEASON_5_TRAILER_URL ? { contentUrl: SEASON_5_TRAILER_URL } : {}),
           url: `${siteUrl}/watch?trailer=1`,
         },
         containsSeason: SEASONS_DATA.map((season) => ({

@@ -44,7 +44,11 @@ import {
   SEASONS_DATA,
   type EpisodeItem,
 } from '@/lib/panchayat-data';
-import { parseVideoUrl, sanitizeHttpUrl } from '@/lib/video-url';
+import {
+  parseVideoUrl,
+  resolvePlayableStreamUrl,
+  sanitizeHttpUrl,
+} from '@/lib/video-url';
 import {
   RESOLUTION_LADDER,
   buildHlsQualityOptions,
@@ -168,6 +172,7 @@ export function PlaybackModal({
           DEFAULT_VIDEO_URL));
 
   const [activeUrl, setActiveUrl] = useState(resolvedInitialUrl);
+  const [resolvedPlayableUrl, setResolvedPlayableUrl] = useState<string | null>(null);
   const [urlInput, setUrlInput] = useState(resolvedInitialUrl);
   const [urlError, setUrlError] = useState<string | null>(null);
   const [mediaLoadError, setMediaLoadError] = useState(false);
@@ -312,7 +317,6 @@ export function PlaybackModal({
     triggered: boolean;
   } | null>(null);
   const didHold2xRef = useRef(false);
-  const initialQualityKeyRef = useRef<string>(episodeQualityKey);
   const prevEpisodeKeyRef = useRef<string>(
     `${isTrailer ? 'trailer' : (episode?.id ?? 'default')}-${resolvedInitialUrl}`
   );
@@ -330,7 +334,7 @@ export function PlaybackModal({
       setSavedProgressMap(readAllSavedEpisodeProgress());
       const savedQualityConfigs = readCustomQualityConfigs();
       setCustomQualityConfigs(savedQualityConfigs);
-      const customForCurrent = savedQualityConfigs[initialQualityKeyRef.current];
+      const customForCurrent = savedQualityConfigs[episodeQualityKey];
       if (customForCurrent?.hlsUrl) {
         setActiveUrl(customForCurrent.hlsUrl);
         setUrlInput(customForCurrent.hlsUrl);
@@ -520,14 +524,7 @@ export function PlaybackModal({
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [
-    episode?.durationSeconds,
-    episode?.id,
-    episode?.season,
-    episodeQualityKey,
-    isTrailer,
-    resolvedInitialUrl,
-  ]);
+  }, [episode?.durationSeconds, episode?.id, episode?.season, isTrailer, resolvedInitialUrl]);
 
   // Persist current playback timestamp periodically for Resume Playback
   useEffect(() => {
@@ -942,10 +939,12 @@ export function PlaybackModal({
       destroy: () => void;
     } | null = null;
     let cancelled = false;
+    const abortController = new AbortController();
 
     const attachSource = async () => {
       setHlsLevels([]);
       setActiveHlsLevelIndex(-1);
+      setIsBuffering(true);
 
       if (parsedSource.kind === 'hls') {
         try {
@@ -997,7 +996,19 @@ export function PlaybackModal({
         }
       } else {
         hlsInstanceRef.current = null;
-        videoEl.src = parsedSource.safeUrl!;
+        try {
+          const playableUrl = await resolvePlayableStreamUrl(
+            parsedSource.safeUrl!,
+            abortController.signal
+          );
+          if (cancelled) return;
+          setResolvedPlayableUrl(playableUrl);
+          videoEl.src = playableUrl;
+        } catch {
+          if (cancelled) return;
+          setResolvedPlayableUrl(parsedSource.safeUrl!);
+          videoEl.src = parsedSource.safeUrl!;
+        }
       }
 
       if (!cancelled) {
@@ -1019,6 +1030,7 @@ export function PlaybackModal({
 
     return () => {
       cancelled = true;
+      abortController.abort();
       if (hlsInstance) {
         hlsInstance.destroy();
       }
@@ -2060,7 +2072,7 @@ export function PlaybackModal({
 
               {parsedSource.safeUrl && (
                 <a
-                  href={parsedSource.safeUrl}
+                  href={resolvedPlayableUrl || parsedSource.safeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-[8px] border border-white/[0.12] bg-white/[0.06] px-3.5 py-2 text-xs font-semibold text-[#F5F5F5] transition-colors hover:bg-white/[0.12] sm:text-sm"
@@ -2290,7 +2302,7 @@ export function PlaybackModal({
                     <span>Retry Playback</span>
                   </button>
                   <a
-                    href={episode?.downloadUrl || parsedSource.safeUrl!}
+                    href={resolvedPlayableUrl || episode?.downloadUrl || parsedSource.safeUrl!}
                     target="_blank"
                     rel="noopener noreferrer"
                     download

@@ -143,10 +143,9 @@ export const SHOW_HERO_IMAGE = s5HeroBanner;
 export const SHOW_TITLE_LOGO = panchayatTitleLogo;
 
 export const DEFAULT_VIDEO_URL =
-  'https://filestreamiibot.vercel.app/dl/104551?hash=AgADyh';
+  'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E01_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv';
 
-export const SEASON_5_TRAILER_URL =
-  'https://youtu.be/36a-E7A35F8?si=K4pVSon7aLYzt8F7';
+export const SEASON_5_TRAILER_URL = '';
 
 export const DIRECTORS = ['Akshat Vijaywargiya', 'Deepak Kumar Mishra'];
 
@@ -191,7 +190,6 @@ export const TRAILERS_DATA: TrailerItem[] = [
     duration: '1min 42sec',
     durationSeconds: 102,
     thumbnail: s5HeroBanner,
-    videoUrl: SEASON_5_TRAILER_URL,
   },
   {
     id: 's4-teaser',
@@ -406,9 +404,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s4e1Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104551?hash=AgADyh',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104551?hash=AgADyh',
-        fileSize: '777.76 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E01_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E01_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '777.76MB',
       },
       {
         id: 's4-e2',
@@ -424,9 +424,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s4e2Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104556?hash=AgADyx',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104556?hash=AgADyx',
-        fileSize: '667.04 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E02_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E02_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '667.04MB',
       },
       {
         id: 's4-e3',
@@ -442,9 +444,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s4e3Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104552?hash=AgADzB',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104552?hash=AgADzB',
-        fileSize: '640.19 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E03_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E03_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '640.19MB',
       },
       {
         id: 's4-e4',
@@ -460,9 +464,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s4e4Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104553?hash=AgADzR',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104553?hash=AgADzR',
-        fileSize: '740.15 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E04_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E04_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '740.15MB',
       },
       {
         id: 's4-e5',
@@ -478,9 +484,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s4e5Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104555?hash=AgADzh',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104555?hash=AgADzh',
-        fileSize: '686.49 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E05_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E05_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '686.49MB',
       },
       {
         id: 's4-e6',
@@ -496,9 +504,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s4e6Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104558?hash=AgADzx',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104558?hash=AgADzx',
-        fileSize: '697.52 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E06_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E06_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '697.52MB',
       },
       {
         id: 's4-e7',
@@ -514,9 +524,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s4e7Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104564?hash=AgAD0h',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104564?hash=AgAD0h',
-        fileSize: '933.0 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E07_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E07_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '933.00MB',
       },
       {
         id: 's4-e8',
@@ -532,9 +544,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s4e8Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104563?hash=AgAD1R',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104563?hash=AgAD1R',
-        fileSize: '937.17 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E08_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S04%20E08_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '937.17MB',
       },
     ],
   },
@@ -579,9 +593,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s3e1Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104532?hash=AgAD9B',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104532?hash=AgAD9B',
-        fileSize: '810.27 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E01_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E01_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '810.27MB',
       },
       {
         id: 's3-e2',
@@ -597,9 +613,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s3e2Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104533?hash=AgAD_h',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104533?hash=AgAD_h',
-        fileSize: '671.28 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E02_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E02_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '671.28MB',
       },
       {
         id: 's3-e3',
@@ -615,9 +633,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s3e3Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104536?hash=AgADBR',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104536?hash=AgADBR',
-        fileSize: '576.47 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E03_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E03_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '576.47MB',
       },
       {
         id: 's3-e4',
@@ -633,9 +653,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s3e4Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104539?hash=AgADDB',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104539?hash=AgADDB',
-        fileSize: '530.13 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E04_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E04_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '530.13MB',
       },
       {
         id: 's3-e5',
@@ -651,9 +673,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s3e5Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104540?hash=AgADFx',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104540?hash=AgADFx',
-        fileSize: '704.12 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E05_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E05_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '704.12MB',
       },
       {
         id: 's3-e6',
@@ -669,9 +693,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s3e6Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104544?hash=AgADGB',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104544?hash=AgADGB',
-        fileSize: '587.79 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E06_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E06_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '587.79MB',
       },
       {
         id: 's3-e7',
@@ -687,9 +713,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s3e7Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104546?hash=AgADGx',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104546?hash=AgADGx',
-        fileSize: '668.42 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E07_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E07_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '668.42MB',
       },
       {
         id: 's3-e8',
@@ -705,9 +733,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s3e8Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104545?hash=AgADHh',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104545?hash=AgADHh',
-        fileSize: '1.01 GiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E08_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S03%20E08_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '1.01GB',
       },
     ],
   },
@@ -750,9 +780,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s2e1Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104514?hash=AgAD3x',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104514?hash=AgAD3x',
-        fileSize: '771.74 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E01_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E01_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '771.74MB',
       },
       {
         id: 's2-e2',
@@ -768,9 +800,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s2e2Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104519?hash=AgAD5R',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104519?hash=AgAD5R',
-        fileSize: '712.85 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E02_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E02_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '712.85MB',
       },
       {
         id: 's2-e3',
@@ -786,9 +820,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s2e3Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104522?hash=AgAD6x',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104522?hash=AgAD6x',
-        fileSize: '629.36 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E03_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E03_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '629.36MB',
       },
       {
         id: 's2-e4',
@@ -804,9 +840,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s2e4Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104524?hash=AgAD-B',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104524?hash=AgAD-B',
-        fileSize: '721.07 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E04_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E04_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '721.07MB',
       },
       {
         id: 's2-e5',
@@ -822,9 +860,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s2e5Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104525?hash=AgADAR',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104525?hash=AgADAR',
-        fileSize: '570.63 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E05_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E05_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '570.63MB',
       },
       {
         id: 's2-e6',
@@ -840,9 +880,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s2e6Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104526?hash=AgADCx',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104526?hash=AgADCx',
-        fileSize: '699.34 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E06_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E06_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '699.34MB',
       },
       {
         id: 's2-e7',
@@ -858,9 +900,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s2e7Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104528?hash=AgADFB',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104528?hash=AgADFB',
-        fileSize: '691.81 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E07_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E07_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '691.81MB',
       },
       {
         id: 's2-e8',
@@ -876,9 +920,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s2e8Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104534?hash=AgADGh',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104534?hash=AgADGh',
-        fileSize: '912.01 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E08_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S02%20E08_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '912.01MB',
       },
     ],
   },
@@ -921,9 +967,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s1e1Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104504?hash=AgADyB',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104504?hash=AgADyB',
-        fileSize: '705.4 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E01_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E01_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '705.40MB',
       },
       {
         id: 's1-e2',
@@ -939,9 +987,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s1e2Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104503?hash=AgAD2B',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104503?hash=AgAD2B',
-        fileSize: '658.9 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E02_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E02_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '658.90MB',
       },
       {
         id: 's1-e3',
@@ -957,9 +1007,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s1e3Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104515?hash=AgAD4R',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104515?hash=AgAD4R',
-        fileSize: '604.0 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E03_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E03_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '604.00MB',
       },
       {
         id: 's1-e4',
@@ -975,9 +1027,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s1e4Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104516?hash=AgAD4x',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104516?hash=AgAD4x',
-        fileSize: '494.56 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E04_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E04_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '494.56MB',
       },
       {
         id: 's1-e5',
@@ -993,9 +1047,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s1e5Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104507?hash=AgAD6B',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104507?hash=AgAD6B',
-        fileSize: '662.93 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E05_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E05_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '662.93MB',
       },
       {
         id: 's1-e6',
@@ -1011,9 +1067,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s1e6Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104508?hash=AgAD8x',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104508?hash=AgAD8x',
-        fileSize: '463.99 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E06_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E06_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '463.99MB',
       },
       {
         id: 's1-e7',
@@ -1029,9 +1087,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s1e7Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104511?hash=AgAD-x',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104511?hash=AgAD-x',
-        fileSize: '603.92 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E07_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E07_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '603.92MB',
       },
       {
         id: 's1-e8',
@@ -1047,9 +1107,11 @@ export const SEASONS_DATA: SeasonData[] = [
         thumbnail: s1e8Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: true,
-        videoUrl: 'https://filestreamiibot.vercel.app/dl/104512?hash=AgADAx',
-        downloadUrl: 'https://filestreamiibot.vercel.app/dl/104512?hash=AgADAx',
-        fileSize: '714.77 MiB',
+        videoUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E08_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        downloadUrl:
+          'https://huggingface.co/datasets/shivamfun/ipm/resolve/main/_S01%20E08_%20Panchayat%20_1080p_%20_Org%20Hindi_.mkv',
+        fileSize: '714.77MB',
       },
     ],
   },

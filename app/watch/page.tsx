@@ -108,8 +108,7 @@ export default async function WatchPage({ searchParams }: WatchPageProps) {
       ? {
           uploadDate: '2026-11-26',
           duration: formatIsoDuration(102),
-          contentUrl: SEASON_5_TRAILER_URL,
-          embedUrl: 'https://www.youtube.com/embed/36a-E7A35F8',
+          ...(SEASON_5_TRAILER_URL ? { contentUrl: SEASON_5_TRAILER_URL } : {}),
         }
       : {
           episodeNumber: episode.number,
