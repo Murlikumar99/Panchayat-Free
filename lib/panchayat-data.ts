@@ -25,6 +25,16 @@ import s1HeroBanner from '@/public/assets/primevideo/s1-hero.jpg';
 import s1CoverBanner from '@/public/assets/primevideo/s1-cover.jpg';
 import s1Packshot from '@/public/assets/primevideo/s1-packshot.jpg';
 
+// Season 5 Official Extracted Episode Thumbnails (s5-e1 .. s5-e8)
+import s5e1Thumb from '@/public/assets/primevideo/s5-e1.jpg';
+import s5e2Thumb from '@/public/assets/primevideo/s5-e2.jpg';
+import s5e3Thumb from '@/public/assets/primevideo/s5-e3.jpg';
+import s5e4Thumb from '@/public/assets/primevideo/s5-e4.jpg';
+import s5e5Thumb from '@/public/assets/primevideo/s5-e5.jpg';
+import s5e6Thumb from '@/public/assets/primevideo/s5-e6.jpg';
+import s5e7Thumb from '@/public/assets/primevideo/s5-e7.jpg';
+import s5e8Thumb from '@/public/assets/primevideo/s5-e8.jpg';
+
 // Season 4 Official Extracted Episode Thumbnails (s4-e1 .. s4-e8)
 import s4e1Thumb from '@/public/assets/primevideo/s4-e1.jpg';
 import s4e2Thumb from '@/public/assets/primevideo/s4-e2.jpg';
@@ -150,10 +160,13 @@ export const SEASON_5_TRAILER_URL = '';
 export const DIRECTORS = ['Akshat Vijaywargiya', 'Deepak Kumar Mishra'];
 
 export const PRODUCERS = [
-  'Prajesh Mishra',
   'Syed Zaid Ali',
+  'Zohaib Ali',
   'Vijay Koshy',
+  'Pankaj Kothawade',
   'Arunabh Kumar',
+  'Deepak Kumar Mishra',
+  'Prajesh Mishra',
   'Shreyansh Pandey',
 ];
 
@@ -165,8 +178,9 @@ export const CAST_NAMES = [
   'Chandan Roy',
   'Sanvikaa',
   'Durgesh Kumar',
-  'Ashok Pathak',
   'Sunita Rajwar',
+  'Ashok Pathak',
+  'Bulloo Kumar',
   'Pankaj Jha',
 ];
 
@@ -233,24 +247,24 @@ export const SEASONS_DATA: SeasonData[] = [
     contentAdvisory:
       'violence, foul language, alcohol use, tobacco depictions, Fighting, Flashing lights and strobing patterns might affect photosensitive viewers.',
     audioLanguages:
-      'हिन्दी, हिन्दी [ऑडियो विवरण], हिन्दी Dialogue Boost: Medium, हिन्दी Dialogue Boost: High',
+      'हिन्दी, हिन्दी Dialogue Boost: Medium, हिन्दी Dialogue Boost: High',
     subtitlesShort:
-      'English, English [CC], हिन्दी [CC], Dansk [auto], Deutsch [automatisch], Español (España) [autom.], Español...',
+      'English, हिन्दी [CC], Español (España) [autom.], Español (Latinoamérica) [autom.], Français [auto], Italiano [autom.]',
     subtitlesFull:
-      'English, English [CC], हिन्दी [CC], Dansk [auto], Deutsch [automatisch], Español (España) [autom.], Español (Latinoamérica) [autom.], Français [auto], Italiano [auto], Português [auto], தமிழ் [CC], తెలుగు [CC]',
+      'English, हिन्दी [CC], Español (España) [autom.], Español (Latinoamérica) [autom.], Français [auto], Italiano [autom.]',
     episodes: [
       {
         id: 's5-e1',
         season: 5,
         number: 1,
-        title: 'Nayi Shuruaat',
-        duration: '38min',
-        durationSeconds: 2301,
+        title: 'Ghaayal Sher',
+        duration: '37min',
+        durationSeconds: 2203,
         releaseDate: 'Dec 3, 2026',
         synopsis:
-          'New office rules take effect at the Phulera Panchayat Bhavan under new leadership. Abhishek tries to stay focused while finalizing his MBA admission formalities.',
+          'Kranti Devi becomes Pradhan, but Bhushan and Madhav take charge, leaving Binod upset over being overlooked for Deputy Pradhan.',
         rating: 'U/A 13+',
-        thumbnail: s5HeroBanner,
+        thumbnail: s5e1Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: false,
       },
@@ -258,14 +272,14 @@ export const SEASONS_DATA: SeasonData[] = [
         id: 's5-e2',
         season: 5,
         number: 2,
-        title: 'Register Ki Dastan',
-        duration: '39min',
-        durationSeconds: 2340,
+        title: 'Thetharai',
+        duration: '37min',
+        durationSeconds: 2198,
         releaseDate: 'Dec 3, 2026',
         synopsis:
-          'An unexpected audit of the past five years of village registers puts Pradhan Ji and Vikas in a delicate spot during an evening banyan-tree hearing.',
+          "As Bhushan's camp tries to pacify Binod, an office-cleaning spat sparks an ego clash, while Abhishek schemes to derail Rinki's marriage proposal.",
         rating: 'U/A 13+',
-        thumbnail: s4e2Thumb,
+        thumbnail: s5e2Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: false,
       },
@@ -273,14 +287,14 @@ export const SEASONS_DATA: SeasonData[] = [
         id: 's5-e3',
         season: 5,
         number: 3,
-        title: 'MBA Ka Safar',
-        duration: '44min',
-        durationSeconds: 2640,
+        title: 'Rang Mein Bhang',
+        duration: '42min',
+        durationSeconds: 2539,
         releaseDate: 'Dec 3, 2026',
         synopsis:
-          'Late-night preparation collides with a sudden power-line dispute. Rinki and Abhishek have an honest conversation about life beyond Phulera.',
+          "Holi brings Abhishek and Rinki closer, while Bhushan's camp mends ties with him. At Saansad Ji's gathering, DSP Rakesh emerges as Rinki's potential match, unsettling them both.",
         rating: 'U/A 13+',
-        thumbnail: s4e3Thumb,
+        thumbnail: s5e3Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: false,
       },
@@ -288,14 +302,14 @@ export const SEASONS_DATA: SeasonData[] = [
         id: 's5-e4',
         season: 5,
         number: 4,
-        title: 'Subah Ki Baithak',
-        duration: '38min',
-        durationSeconds: 2280,
+        title: 'Jaan-Pehchaan',
+        duration: '41min',
+        durationSeconds: 2438,
         releaseDate: 'Dec 3, 2026',
         synopsis:
-          'Dawn breaks over a tense village lane as Prahlad steps forward to mediate between rival camps before the block officer arrives.',
+          "As Abhishek fears losing Rinki to DSP Rakesh, friends urge him to confess, while Rinki is unsettled by Rakesh's status obsession and erratic behavior.",
         rating: 'U/A 13+',
-        thumbnail: s4e4Thumb,
+        thumbnail: s5e4Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: false,
       },
@@ -303,14 +317,14 @@ export const SEASONS_DATA: SeasonData[] = [
         id: 's5-e5',
         season: 5,
         number: 5,
-        title: 'Tanki Pe Chai',
-        duration: '41min',
-        durationSeconds: 2460,
+        title: 'Dar',
+        duration: '35min',
+        durationSeconds: 2110,
         releaseDate: 'Dec 3, 2026',
         synopsis:
-          'A quiet evening atop the water tank brings clarity as Abhishek receives his final admission letter while Phulera faces a crucial village vote.',
+          "As Rinki's wedding pressure mounts, Abhishek spirals into drinking and self-doubt, prompting his friends to intervene, while Rinki rebels against her family's plans.",
         rating: 'U/A 13+',
-        thumbnail: s4e5Thumb,
+        thumbnail: s5e5Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: false,
       },
@@ -318,14 +332,14 @@ export const SEASONS_DATA: SeasonData[] = [
         id: 's5-e6',
         season: 5,
         number: 6,
-        title: 'Hisab Kitab',
-        duration: '45min',
-        durationSeconds: 2700,
+        title: 'Luchha',
+        duration: '35min',
+        durationSeconds: 2070,
         releaseDate: 'Dec 3, 2026',
         synopsis:
-          'Bhushan pushes for a formal inquiry into past village tenders, prompting the old team to rally with sharp wit and quiet solidarity.',
+          "As Abhishek prepares for his MBA interview, a public clash deepens his rift with Pradhan Ji, while Bhushan's camp exploits the fallout and friends strive to reconcile the families.",
         rating: 'U/A 13+',
-        thumbnail: s4e6Thumb,
+        thumbnail: s5e6Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: false,
       },
@@ -333,14 +347,14 @@ export const SEASONS_DATA: SeasonData[] = [
         id: 's5-e7',
         season: 5,
         number: 7,
-        title: 'Bidaai Ki Taiyari',
-        duration: '43min',
-        durationSeconds: 2580,
+        title: 'Papa Ji',
+        duration: '32min',
+        durationSeconds: 1920,
         releaseDate: 'Dec 3, 2026',
         synopsis:
-          'Vikas insists on organizing a proper farewell, while Manju Devi quietly resolves an old grudge that has lingered since the election.',
+          "Abhishek's father's visit sparks tension as ego clashes and status differences strain relations between both families.",
         rating: 'U/A 13+',
-        thumbnail: s4e7Thumb,
+        thumbnail: s5e7Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: false,
       },
@@ -348,14 +362,14 @@ export const SEASONS_DATA: SeasonData[] = [
         id: 's5-e8',
         season: 5,
         number: 8,
-        title: 'Phulera Phir Milenge',
-        duration: '51min',
-        durationSeconds: 3060,
+        title: 'Dil Dil Dil',
+        duration: '47min',
+        durationSeconds: 2791,
         releaseDate: 'Dec 3, 2026',
         synopsis:
-          'With loose ends tied and the village gathered outside the Panchayat gate, Abhishek faces the hardest goodbye of his journey.',
+          "Bhushan's camp uses Abhishek's secret to pressure Pradhan Ji, while a family crisis brings buried emotions and fears to the surface.",
         rating: 'U/A 13+',
-        thumbnail: s5CoverBanner,
+        thumbnail: s5e8Thumb,
         audio: 'Hindi · 5.1',
         hasPrimeBag: false,
       },

@@ -146,7 +146,7 @@ export function ContentTabsSection({
                 key={tab.id}
                 type="button"
                 onClick={() => scrollToSection(tab.id)}
-                className={`relative flex h-full items-center whitespace-nowrap text-[14.5px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#1a98ff] ${
+                className={`relative flex h-full items-center whitespace-nowrap text-[14.5px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-white ${
                   active ? 'text-white' : 'text-[#9aa5b1] hover:text-[#dce3ea]'
                 }`}
               >
@@ -211,7 +211,7 @@ export function ContentTabsSection({
                           onPlayEpisode(ep);
                         }}
                         aria-label={`${isSeason5 ? 'Coming soon: ' : 'Play '}${ep.number}. ${ep.title}`}
-                        className="group relative aspect-video w-[144px] shrink-0 overflow-hidden rounded-[8px] bg-[#141c26] focus-visible:outline-2 focus-visible:outline-[#1a98ff] sm:w-[172px] lg:w-[clamp(156px,13.5vw,204px)]"
+                        className="group relative aspect-video w-[144px] shrink-0 overflow-hidden rounded-[8px] bg-[#141c26] focus-visible:outline-2 focus-visible:outline-white sm:w-[172px] lg:w-[clamp(156px,13.5vw,204px)]"
                       >
                         <Image
                           src={ep.thumbnail}
@@ -238,7 +238,7 @@ export function ContentTabsSection({
                         {progressPct > 0 && (
                           <span className="absolute inset-x-0 bottom-0 h-[3px] bg-white/20">
                             <span
-                              className="block h-full bg-[#1998F5] transition-all duration-300"
+                              className="block h-full bg-white transition-all duration-300"
                               style={{ width: `${progressPct}%` }}
                             />
                           </span>
@@ -253,7 +253,7 @@ export function ContentTabsSection({
                             if (isSeason5) e.stopPropagation();
                             onPlayEpisode(ep);
                           }}
-                          className="break-words text-left font-display text-[15.5px] font-bold leading-snug text-white transition-colors hover:text-[#66b8ff] sm:text-[16.5px]"
+                          className="line-clamp-1 text-left font-display text-[15.5px] font-bold leading-snug text-white transition-colors hover:text-white/80 sm:text-[16.5px]"
                         >
                           {ep.number}. {ep.title}
                         </button>
@@ -286,12 +286,12 @@ export function ContentTabsSection({
                             </span>
                           )}
                           {isCompleted && (
-                            <span className="text-[11.5px] font-semibold text-[#1998F5]">
+                            <span className="text-[11.5px] font-semibold text-white">
                               · Watched
                             </span>
                           )}
                           {!isCompleted && hasPartial && (
-                            <span className="text-[11.5px] font-medium text-[#1998F5]">
+                            <span className="text-[11.5px] font-medium text-white">
                               · In progress
                             </span>
                           )}
@@ -302,55 +302,20 @@ export function ContentTabsSection({
                         </p>
                       </div>
 
-                      {/* Right Download Icon + 3-Dot More Options Trigger */}
+                      {/* Right 3-Dot More Options Trigger */}
                       <div
-                        className="relative flex shrink-0 items-center gap-0.5 sm:gap-1"
+                        className="relative shrink-0"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {isSeason5 ? (
-                          <button
-                            type="button"
-                            onClick={() => onToggleDownloadEpisode(ep.id)}
-                            aria-label={`Download ${ep.number}. ${ep.title} (Coming Soon)`}
-                            title="Coming Soon - Releases Dec 3, 2026"
-                            className="flex h-9 w-9 items-center justify-center rounded-full text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
-                          >
-                            <Download className="h-[19px] w-[19px]" strokeWidth={2} />
-                          </button>
-                        ) : (
-                          <a
-                            href={ep.downloadUrl ?? ep.videoUrl ?? DEFAULT_VIDEO_URL}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            download
-                            onClick={() => {
-                              if (!isDownloaded) {
-                                onToggleDownloadEpisode(ep.id);
-                              }
-                            }}
-                            aria-label={`Download ${ep.number}. ${ep.title}`}
-                            title={
-                              ep.fileSize
-                                ? `Download 1080p (${ep.fileSize})`
-                                : 'Download 1080p'
-                            }
-                            className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#1a98ff] ${
-                              isDownloaded ? 'text-[#2de08d]' : 'text-white'
-                            }`}
-                          >
-                            <Download className="h-[19px] w-[19px]" strokeWidth={2} />
-                          </a>
-                        )}
-
                         <button
                           type="button"
                           onClick={() =>
                             setOpenMenuEpisodeId((prev) => (prev === ep.id ? null : ep.id))
                           }
                           aria-label={`Episode ${ep.number} options`}
-                          className="flex h-9 w-9 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
+                          className="flex h-8 w-8 items-center justify-center rounded-full text-[#9aa5b1] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
                         >
-                          <MoreVertical className="h-[19px] w-[19px]" strokeWidth={2} />
+                          <MoreVertical className="h-4 w-4" strokeWidth={2} />
                         </button>
 
                         {menuOpen && (
@@ -376,7 +341,7 @@ export function ContentTabsSection({
                                   }}
                                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-white hover:bg-white/10"
                                 >
-                                  <Play className="h-3.5 w-3.5 text-[#1a98ff]" strokeWidth={2} />
+                                  <Play className="h-3.5 w-3.5 text-white" strokeWidth={2} />
                                   <span>Watch Season 5 Trailer</span>
                                 </button>
                               </>
@@ -400,7 +365,7 @@ export function ContentTabsSection({
                                   onClick={() => setOpenMenuEpisodeId(null)}
                                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-white hover:bg-white/10"
                                 >
-                                  <ExternalLink className="h-3.5 w-3.5 text-[#1a98ff]" strokeWidth={2} />
+                                  <ExternalLink className="h-3.5 w-3.5 text-white" strokeWidth={2} />
                                   <span>Open player in new tab</span>
                                 </a>
                                 <a
@@ -493,7 +458,7 @@ export function ContentTabsSection({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectRelatedTitle(item)}
-                  className="group relative aspect-video w-[250px] shrink-0 snap-start overflow-hidden rounded-xl bg-[#111822] text-left focus-visible:outline-2 focus-visible:outline-[#1a98ff] sm:w-[280px] lg:w-full"
+                  className="group relative aspect-video w-[250px] shrink-0 snap-start overflow-hidden rounded-xl bg-[#111822] text-left focus-visible:outline-2 focus-visible:outline-white sm:w-[280px] lg:w-full"
                 >
                   <Image
                     src={item.thumbnail}
@@ -513,7 +478,7 @@ export function ContentTabsSection({
                     </span>
                   )}
                   <div className="absolute inset-x-3 bottom-3">
-                    <p className="font-display text-sm font-bold leading-snug text-white">
+                    <p className="truncate font-display text-sm font-bold text-white">
                       {item.title}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#c8d2dc] tabular-nums">
@@ -535,7 +500,7 @@ export function ContentTabsSection({
                   <button
                     type="button"
                     onClick={() => onPlayTrailerItem(trailer)}
-                    className="relative aspect-video w-full overflow-hidden rounded-xl bg-[#111822] focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
+                    className="relative aspect-video w-full overflow-hidden rounded-xl bg-[#111822] focus-visible:outline-2 focus-visible:outline-white"
                   >
                     <Image
                       src={trailer.thumbnail}
@@ -624,7 +589,7 @@ export function ContentTabsSection({
                       href={season.primeVideoUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#79b8f3] hover:text-white"
+                      className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-white/85 hover:text-white"
                     >
                       <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
                       <span className="truncate">Prime Video S{season.seasonNumber}</span>
@@ -691,7 +656,7 @@ export function ContentTabsSection({
                   href={currentSeason.primeVideoUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#79b8f3] hover:text-white"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/85 hover:text-white"
                 >
                   <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
                   <span className="truncate">
@@ -859,7 +824,7 @@ export function ContentTabsSection({
               <button
                 type="button"
                 onClick={onOpenTerms}
-                className="font-medium text-white underline underline-offset-4 hover:text-[#66b8ff]"
+                className="font-medium text-white underline underline-offset-4 hover:text-white/80"
               >
                 Terms of Use
               </button>
@@ -871,7 +836,7 @@ export function ContentTabsSection({
               <button
                 type="button"
                 onClick={onOpenFeedback}
-                className="flex h-[52px] w-full items-center justify-center rounded-xl bg-[#2a323c] px-5 text-[15px] font-bold text-white transition-colors hover:bg-[#353f4b] focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
+                className="flex h-[52px] w-full items-center justify-center rounded-xl bg-[#2a323c] px-5 text-[15px] font-bold text-white transition-colors hover:bg-[#353f4b] focus-visible:outline-2 focus-visible:outline-white"
               >
                 Send us feedback
               </button>
@@ -882,7 +847,7 @@ export function ContentTabsSection({
               <button
                 type="button"
                 onClick={onOpenHelp}
-                className="text-[15px] font-bold text-white underline decoration-white/80 underline-offset-4 hover:text-[#66b8ff]"
+                className="text-[15px] font-bold text-white underline decoration-white/80 underline-offset-4 hover:text-white/80"
               >
                 Get Help
               </button>

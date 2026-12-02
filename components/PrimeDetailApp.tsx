@@ -241,7 +241,7 @@ export function PrimeDetailApp() {
             />
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[14px] text-[#79b8f3]">
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[14px] text-white/85">
             <button
               type="button"
               onClick={() => setInfoModal('terms')}
@@ -282,7 +282,7 @@ export function PrimeDetailApp() {
             transition={{ duration: 0.16 }}
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             aria-label="Back to top"
-            className="fixed bottom-6 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-[#363e48]/95 text-white shadow-xl ring-1 ring-white/15 backdrop-blur-sm transition-colors hover:bg-[#46505c] focus-visible:outline-2 focus-visible:outline-[#1a98ff]"
+            className="fixed bottom-6 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-[#363e48]/95 text-white shadow-xl ring-1 ring-white/15 backdrop-blur-sm transition-colors hover:bg-[#46505c] focus-visible:outline-2 focus-visible:outline-white"
           >
             <ChevronUp className="h-5 w-5" strokeWidth={2.3} />
           </motion.button>
@@ -351,7 +351,7 @@ export function PrimeDetailApp() {
                 <button
                   type="button"
                   onClick={handleCopyShareUrl}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1a98ff] px-3 text-xs font-semibold text-white hover:bg-[#0f84e5]"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3 text-xs font-semibold text-[#00050d] hover:bg-white/90"
                 >
                   {shareCopied ? (
                     <>
@@ -409,7 +409,7 @@ export function PrimeDetailApp() {
                 value={feedbackText}
                 onChange={(e) => setFeedbackText(e.target.value)}
                 placeholder="Write your feedback here..."
-                className="mt-4 w-full rounded-xl border border-white/12 bg-[#00050d] p-3 text-sm text-white placeholder-[#7c8b99] focus:border-[#1a98ff] focus:outline-none"
+                className="mt-4 w-full rounded-xl border border-white/12 bg-[#00050d] p-3 text-sm text-white placeholder-[#7c8b99] focus:border-white focus:outline-none"
               />
               <div className="mt-5 flex justify-end gap-2">
                 <button
@@ -476,11 +476,11 @@ export function PrimeDetailApp() {
                 {infoModal === 'prime' && (
                   <>
                     <div className="flex items-start gap-2.5">
-                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#1a98ff]" strokeWidth={2} />
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-white" strokeWidth={2} />
                       <span>Stream all 5 seasons of Panchayat in 4K UHD with 5.1 Audio &amp; AD.</span>
                     </div>
                     <div className="flex items-start gap-2.5">
-                      <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[#1a98ff]" strokeWidth={2} />
+                      <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-white" strokeWidth={2} />
                       <span>Download episodes for offline playback across mobile and tablet.</span>
                     </div>
                   </>
