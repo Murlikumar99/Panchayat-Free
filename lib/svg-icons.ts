@@ -899,3 +899,169 @@ export const SVG_ICON_CATALOG: SvgIconAsset[] = [
     ],
   },
 ];
+
+function serializeShapeToSvg(
+  shape: SvgShapeNode,
+  color: string,
+  preserveBrand: boolean
+): string {
+  const resolveColor = (value?: string) => {
+    if (!value) return undefined;
+    if (value === 'currentColor') return color;
+    if (!preserveBrand && value !== 'none') return color;
+    return value;
+  };
+
+  if (shape.type === 'path') {
+    const attrs = [
+      `d="${shape.d}"`,
+      shape.fill ? `fill="${resolveColor(shape.fill)}"` : null,
+      shape.stroke ? `stroke="${resolveColor(shape.stroke)}"` : null,
+      shape.strokeWidth ? `stroke-width="${shape.strokeWidth}"` : null,
+      shape.fillRule ? `fill-rule="${shape.fillRule}"` : null,
+      shape.clipRule ? `clip-rule="${shape.clipRule}"` : null,
+      shape.strokeLinecap ? `stroke-linecap="${shape.strokeLinecap}"` : null,
+      shape.strokeLinejoin ? `stroke-linejoin="${shape.strokeLinejoin}"` : null,
+    ].filter(Boolean);
+    return `  <path ${attrs.join(' ')} />`;
+  }
+
+  if (shape.type === 'rect') {
+    const attrs = [
+      shape.x !== undefined ? `x="${shape.x}"` : null,
+      shape.y !== undefined ? `y="${shape.y}"` : null,
+      `width="${shape.width}"`,
+      `height="${shape.height}"`,
+      shape.rx !== undefined ? `rx="${shape.rx}"` : null,
+      shape.ry !== undefined ? `ry="${shape.ry}"` : null,
+      shape.fill ? `fill="${resolveColor(shape.fill)}"` : null,
+      shape.stroke ? `stroke="${resolveColor(shape.stroke)}"` : null,
+      shape.strokeWidth ? `stroke-width="${shape.strokeWidth}"` : null,
+    ].filter(Boolean);
+    return `  <rect ${attrs.join(' ')} />`;
+  }
+
+  if (shape.type === 'circle') {
+    const attrs = [
+      `cx="${shape.cx}"`,
+      `cy="${shape.cy}"`,
+      `r="${shape.r}"`,
+      shape.fill ? `fill="${resolveColor(shape.fill)}"` : null,
+      shape.stroke ? `stroke="${resolveColor(shape.stroke)}"` : null,
+      shape.strokeWidth ? `stroke-width="${shape.strokeWidth}"` : null,
+    ].filter(Boolean);
+    return `  <circle ${attrs.join(' ')} />`;
+  }
+
+  if (shape.type === 'line') {
+    const attrs = [
+      `x1="${shape.x1}"`,
+      `y1="${shape.y1}"`,
+      `x2="${shape.x2}"`,
+      `y2="${shape.y2}"`,
+      shape.stroke ? `stroke="${resolveColor(shape.stroke)}"` : null,
+      shape.strokeWidth ? `stroke-width="${shape.strokeWidth}"` : null,
+      shape.strokeLinecap ? `stroke-linecap="${shape.strokeLinecap}"` : null,
+    ].filter(Boolean);
+    return `  <line ${attrs.join(' ')} />`;
+  }
+
+  const attrs = [
+    `points="${shape.points}"`,
+    shape.fill ? `fill="${resolveColor(shape.fill)}"` : null,
+    shape.stroke ? `stroke="${resolveColor(shape.stroke)}"` : null,
+    shape.strokeWidth ? `stroke-width="${shape.strokeWidth}"` : null,
+    shape.strokeLinecap ? `stroke-linecap="${shape.strokeLinecap}"` : null,
+    shape.strokeLinejoin ? `stroke-linejoin="${shape.strokeLinejoin}"` : null,
+  ].filter(Boolean);
+  return `  <polyline ${attrs.join(' ')} />`;
+}
+
+export function serializeSvgMarkup(
+  icon: SvgIconAsset,
+  size = 24,
+  color = 'currentColor'
+): string {
+  const preserveBrand = icon.defaultStyle === 'brand';
+  const body = icon.shapes
+    .map((shape) => serializeShapeToSvg(shape, color, preserveBrand))
+    .join('\n');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${icon.viewBox}" fill="none">\n${body}\n</svg>`;
+}
+
+export function serializeJsxComponent(icon: SvgIconAsset): string {
+  const componentName =
+    icon.id
+      .split(/[^a-zA-Z0-9]+/)
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join('') + 'Icon';
+
+  const jsxShapes = icon.shapes
+    .map((shape) => {
+      if (shape.type === 'path') {
+        const attrs = [
+          `d="${shape.d}"`,
+          shape.fill ? `fill="${shape.fill}"` : null,
+          shape.stroke ? `stroke="${shape.stroke}"` : null,
+          shape.strokeWidth ? `strokeWidth={${shape.strokeWidth}}` : null,
+          shape.fillRule ? `fillRule="${shape.fillRule}"` : null,
+          shape.clipRule ? `clipRule="${shape.clipRule}"` : null,
+          shape.strokeLinecap ? `strokeLinecap="${shape.strokeLinecap}"` : null,
+          shape.strokeLinejoin ? `strokeLinejoin="${shape.strokeLinejoin}"` : null,
+        ].filter(Boolean);
+        return `      <path ${attrs.join(' ')} />`;
+      }
+      if (shape.type === 'rect') {
+        const attrs = [
+          shape.x !== undefined ? `x={${shape.x}}` : null,
+          shape.y !== undefined ? `y={${shape.y}}` : null,
+          `width={${shape.width}}`,
+          `height={${shape.height}}`,
+          shape.rx !== undefined ? `rx={${shape.rx}}` : null,
+          shape.ry !== undefined ? `ry={${shape.ry}}` : null,
+          shape.fill ? `fill="${shape.fill}"` : null,
+          shape.stroke ? `stroke="${shape.stroke}"` : null,
+          shape.strokeWidth ? `strokeWidth={${shape.strokeWidth}}` : null,
+        ].filter(Boolean);
+        return `      <rect ${attrs.join(' ')} />`;
+      }
+      if (shape.type === 'circle') {
+        const attrs = [
+          `cx={${shape.cx}}`,
+          `cy={${shape.cy}}`,
+          `r={${shape.r}}`,
+          shape.fill ? `fill="${shape.fill}"` : null,
+          shape.stroke ? `stroke="${shape.stroke}"` : null,
+          shape.strokeWidth ? `strokeWidth={${shape.strokeWidth}}` : null,
+        ].filter(Boolean);
+        return `      <circle ${attrs.join(' ')} />`;
+      }
+      if (shape.type === 'line') {
+        const attrs = [
+          `x1={${shape.x1}}`,
+          `y1={${shape.y1}}`,
+          `x2={${shape.x2}}`,
+          `y2={${shape.y2}}`,
+          shape.stroke ? `stroke="${shape.stroke}"` : null,
+          shape.strokeWidth ? `strokeWidth={${shape.strokeWidth}}` : null,
+          shape.strokeLinecap ? `strokeLinecap="${shape.strokeLinecap}"` : null,
+        ].filter(Boolean);
+        return `      <line ${attrs.join(' ')} />`;
+      }
+      const attrs = [
+        `points="${shape.points}"`,
+        shape.fill ? `fill="${shape.fill}"` : null,
+        shape.stroke ? `stroke="${shape.stroke}"` : null,
+        shape.strokeWidth ? `strokeWidth={${shape.strokeWidth}}` : null,
+        shape.strokeLinecap ? `strokeLinecap="${shape.strokeLinecap}"` : null,
+        shape.strokeLinejoin ? `strokeLinejoin="${shape.strokeLinejoin}"` : null,
+      ].filter(Boolean);
+      return `      <polyline ${attrs.join(' ')} />`;
+    })
+    .join('\n');
+
+  return `export function ${componentName}({ size = 24, className }: { size?: number; className?: string }) {\n  return (\n    <svg\n      xmlns="http://www.w3.org/2000/svg"\n      width={size}\n      height={size}\n      viewBox="${icon.viewBox}"\n      fill="none"\n      className={className}\n    >\n${jsxShapes}\n    </svg>\n  );\n}`;
+}
+
