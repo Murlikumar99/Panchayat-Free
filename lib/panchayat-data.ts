@@ -240,11 +240,11 @@ export const SEASONS_DATA: SeasonData[] = [
     episodeCount: 8,
     imdbRating: '9.0/10',
     ageRating: 'U/A 13+',
-    statusTag: 'COMING SOON',
-    statusText: 'Watch trailer – New season December 3',
-    primaryCtaLabel: 'Watch trailer',
-    isTrailerOnlyCta: true,
-    hasPrimeBag: false,
+    statusTag: 'TRENDING',
+    statusText: '#1 in India · All 8 episodes streaming now',
+    primaryCtaLabel: 'Watch S5 E1',
+    isTrailerOnlyCta: false,
+    hasPrimeBag: true,
     heroBanner: s5HeroBanner,
     coverBanner: s5CoverBanner,
     packshotBanner: s5Packshot,
@@ -276,7 +276,27 @@ export const SEASONS_DATA: SeasonData[] = [
         rating: 'U/A 13+',
         thumbnail: s5e1Thumb,
         audio: 'Hindi · 5.1',
-        hasPrimeBag: false,
+        hasPrimeBag: true,
+        hlsUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Panchayat.S05E02.Thetharai_1811/master.m3u8'
+        ),
+        videoUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Panchayat.S05E02.Thetharai_1811/master.m3u8'
+        ),
+        videoSources: {
+          '720p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Panchayat.S05E02.Thetharai_1811/720p/index.m3u8'
+          ),
+          '480p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Panchayat.S05E02.Thetharai_1811/480p/index.m3u8'
+          ),
+          '360p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Panchayat.S05E02.Thetharai_1811/360p/index.m3u8'
+          ),
+          '240p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Panchayat.S05E02.Thetharai_1811/240p/index.m3u8'
+          ),
+        },
       },
       {
         id: 's5-e2',
@@ -291,7 +311,27 @@ export const SEASONS_DATA: SeasonData[] = [
         rating: 'U/A 13+',
         thumbnail: s5e2Thumb,
         audio: 'Hindi · 5.1',
-        hasPrimeBag: false,
+        hasPrimeBag: true,
+        hlsUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_534/master.m3u8'
+        ),
+        videoUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_534/master.m3u8'
+        ),
+        videoSources: {
+          '720p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_534/720p/index.m3u8'
+          ),
+          '480p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_534/480p/index.m3u8'
+          ),
+          '360p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_534/360p/index.m3u8'
+          ),
+          '240p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_534/240p/index.m3u8'
+          ),
+        },
       },
       {
         id: 's5-e3',
@@ -341,7 +381,27 @@ export const SEASONS_DATA: SeasonData[] = [
         rating: 'U/A 13+',
         thumbnail: s5e4Thumb,
         audio: 'Hindi · 5.1',
-        hasPrimeBag: false,
+        hasPrimeBag: true,
+        hlsUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1728/master.m3u8'
+        ),
+        videoUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1728/master.m3u8'
+        ),
+        videoSources: {
+          '720p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1728/720p/index.m3u8'
+          ),
+          '480p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1728/480p/index.m3u8'
+          ),
+          '360p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1728/360p/index.m3u8'
+          ),
+          '240p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1728/240p/index.m3u8'
+          ),
+        },
       },
       {
         id: 's5-e5',
@@ -356,7 +416,27 @@ export const SEASONS_DATA: SeasonData[] = [
         rating: 'U/A 13+',
         thumbnail: s5e5Thumb,
         audio: 'Hindi · 5.1',
-        hasPrimeBag: false,
+        hasPrimeBag: true,
+        hlsUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_537/master.m3u8'
+        ),
+        videoUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_537/master.m3u8'
+        ),
+        videoSources: {
+          '720p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_537/720p/index.m3u8'
+          ),
+          '480p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_537/480p/index.m3u8'
+          ),
+          '360p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_537/360p/index.m3u8'
+          ),
+          '240p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_537/240p/index.m3u8'
+          ),
+        },
       },
       {
         id: 's5-e6',
@@ -371,7 +451,30 @@ export const SEASONS_DATA: SeasonData[] = [
         rating: 'U/A 13+',
         thumbnail: s5e6Thumb,
         audio: 'Hindi · 5.1',
-        hasPrimeBag: false,
+        hasPrimeBag: true,
+        hlsUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/From_Google_Drive_1727/master.m3u8'
+        ),
+        videoUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/From_Google_Drive_1727/master.m3u8'
+        ),
+        videoSources: {
+          '1080p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/From_Google_Drive_1727/1080p/index.m3u8'
+          ),
+          '720p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/From_Google_Drive_1727/720p/index.m3u8'
+          ),
+          '480p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/From_Google_Drive_1727/480p/index.m3u8'
+          ),
+          '360p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/From_Google_Drive_1727/360p/index.m3u8'
+          ),
+          '240p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/From_Google_Drive_1727/240p/index.m3u8'
+          ),
+        },
       },
       {
         id: 's5-e7',
@@ -386,7 +489,27 @@ export const SEASONS_DATA: SeasonData[] = [
         rating: 'U/A 13+',
         thumbnail: s5e7Thumb,
         audio: 'Hindi · 5.1',
-        hasPrimeBag: false,
+        hasPrimeBag: true,
+        hlsUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1729/master.m3u8'
+        ),
+        videoUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1729/master.m3u8'
+        ),
+        videoSources: {
+          '720p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1729/720p/index.m3u8'
+          ),
+          '480p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1729/480p/index.m3u8'
+          ),
+          '360p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1729/360p/index.m3u8'
+          ),
+          '240p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1729/240p/index.m3u8'
+          ),
+        },
       },
       {
         id: 's5-e8',
@@ -401,7 +524,27 @@ export const SEASONS_DATA: SeasonData[] = [
         rating: 'U/A 13+',
         thumbnail: s5e8Thumb,
         audio: 'Hindi · 5.1',
-        hasPrimeBag: false,
+        hasPrimeBag: true,
+        hlsUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1730/master.m3u8'
+        ),
+        videoUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1730/master.m3u8'
+        ),
+        videoSources: {
+          '720p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1730/720p/index.m3u8'
+          ),
+          '480p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1730/480p/index.m3u8'
+          ),
+          '360p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1730/360p/index.m3u8'
+          ),
+          '240p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1730/240p/index.m3u8'
+          ),
+        },
       },
     ],
   },
