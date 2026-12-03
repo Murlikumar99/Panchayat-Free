@@ -4,7 +4,6 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Image from 'next/image';
 import { Play, Download, Check, Share2, MoreVertical, ExternalLink, Clock } from 'lucide-react';
 import {
-  DEFAULT_VIDEO_URL,
   DIRECTORS,
   PRODUCERS,
   CAST_NAMES,
@@ -12,6 +11,7 @@ import {
   TRAILERS_DATA,
   SEASONS_DATA,
   SHOW_TITLE_LOGO,
+  isEpisodePlayable,
   type SeasonData,
   type EpisodeItem,
   type RelatedTitle,
@@ -179,15 +179,15 @@ export function ContentTabsSection({
           ) : (
             <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-x-[clamp(16px,1.8vw,24px)] lg:gap-y-[clamp(16px,1.5vw,20px)]">
               {visibleEpisodes.map((ep) => {
-                const isSeason5 = ep.season === 5;
+                const isComingSoon = !isEpisodePlayable(ep);
                 const isWatched = watchedEpisodeIds.includes(ep.id);
                 const isDownloaded = downloadedEpisodeIds.includes(ep.id);
                 const isExpanded = expandedEpisodeIds.includes(ep.id);
                 const menuOpen = openMenuEpisodeId === ep.id;
 
                 const savedVal = savedProgressMap[ep.id];
-                const isCompleted = !isSeason5 && (savedVal === -1 || isWatched);
-                const hasPartial = !isSeason5 && typeof savedVal === 'number' && savedVal > 5;
+                const isCompleted = !isComingSoon && (savedVal === -1 || isWatched);
+                const hasPartial = !isComingSoon && typeof savedVal === 'number' && savedVal > 5;
                 const progressPct = isCompleted
                   ? 100
                   : hasPartial && ep.durationSeconds
@@ -197,9 +197,9 @@ export function ContentTabsSection({
                 return (
                   <article
                     key={ep.id}
-                    onClick={isSeason5 ? () => onPlayEpisode(ep) : undefined}
+                    onClick={isComingSoon ? () => onPlayEpisode(ep) : undefined}
                     className={`group/card relative flex flex-col justify-between rounded-[12px] border border-white/[0.06] bg-white/[0.015] p-3 transition-colors duration-150 hover:border-white/[0.12] hover:bg-white/[0.045] ${
-                      isSeason5 ? 'cursor-pointer' : ''
+                      isComingSoon ? 'cursor-pointer' : ''
                     }`}
                   >
                     {/* Top Row: 16:9 Landscape Thumbnail + Episode Meta + 3-Dot Action Menu */}
@@ -207,10 +207,10 @@ export function ContentTabsSection({
                       <button
                         type="button"
                         onClick={(e) => {
-                          if (isSeason5) e.stopPropagation();
+                          if (isComingSoon) e.stopPropagation();
                           onPlayEpisode(ep);
                         }}
-                        aria-label={`${isSeason5 ? 'Coming soon: ' : 'Play '}${ep.number}. ${ep.title}`}
+                        aria-label={`${isComingSoon ? 'Coming soon: ' : 'Play '}${ep.number}. ${ep.title}`}
                         className="group relative aspect-video w-[144px] shrink-0 overflow-hidden rounded-[8px] bg-[#141c26] focus-visible:outline-2 focus-visible:outline-white sm:w-[172px] lg:w-[clamp(156px,13.5vw,204px)]"
                       >
                         <Image
@@ -250,7 +250,7 @@ export function ContentTabsSection({
                         <button
                           type="button"
                           onClick={(e) => {
-                            if (isSeason5) e.stopPropagation();
+                            if (isComingSoon) e.stopPropagation();
                             onPlayEpisode(ep);
                           }}
                           className="line-clamp-1 text-left font-display text-[15.5px] font-bold leading-snug text-white transition-colors hover:text-white/80 sm:text-[16.5px]"
@@ -269,9 +269,13 @@ export function ContentTabsSection({
                             <PrimeVectorIcon iconId="subtitles-box" size={13} />
                           </span>
                           <span>{ep.duration}</span>
-                          {isSeason5 ? (
+                          {isComingSoon ? (
                             <span className="rounded bg-[#2de08d]/15 px-1.5 py-0.5 text-[10.5px] font-bold text-[#2de08d]">
                               Coming Soon
+                            </span>
+                          ) : ep.season === 5 ? (
+                            <span className="rounded bg-white/15 px-1.5 py-0.5 text-[10.5px] font-bold text-white">
+                              Available · HD
                             </span>
                           ) : (
                             ep.fileSize && (
@@ -280,7 +284,7 @@ export function ContentTabsSection({
                               </span>
                             )
                           )}
-                          {isDownloaded && !isSeason5 && (
+                          {isDownloaded && !isComingSoon && (
                             <span className="text-[11.5px] font-semibold text-[#2de08d]">
                               · Saved
                             </span>
@@ -320,7 +324,7 @@ export function ContentTabsSection({
 
                         {menuOpen && (
                           <div className="absolute right-0 top-9 z-30 w-52 rounded-xl border border-white/12 bg-[#161f2a] p-1.5 shadow-2xl">
-                            {isSeason5 ? (
+                            {isComingSoon ? (
                               <>
                                 <button
                                   type="button"
@@ -368,21 +372,23 @@ export function ContentTabsSection({
                                   <ExternalLink className="h-3.5 w-3.5 text-white" strokeWidth={2} />
                                   <span>Open player in new tab</span>
                                 </a>
-                                <a
-                                  href={ep.downloadUrl ?? ep.videoUrl ?? DEFAULT_VIDEO_URL}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  download
-                                  onClick={() => setOpenMenuEpisodeId(null)}
-                                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-white hover:bg-white/10"
-                                >
-                                  <Download className="h-3.5 w-3.5 text-[#2de08d]" strokeWidth={2} />
-                                  <span>
-                                    {ep.fileSize
-                                      ? `Download 1080p (${ep.fileSize})`
-                                      : 'Download 1080p'}
-                                  </span>
-                                </a>
+                                {ep.downloadUrl && (
+                                  <a
+                                    href={ep.downloadUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    download
+                                    onClick={() => setOpenMenuEpisodeId(null)}
+                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-white hover:bg-white/10"
+                                  >
+                                    <Download className="h-3.5 w-3.5 text-[#2de08d]" strokeWidth={2} />
+                                    <span>
+                                      {ep.fileSize
+                                        ? `Download 1080p (${ep.fileSize})`
+                                        : 'Download 1080p'}
+                                    </span>
+                                  </a>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -420,7 +426,7 @@ export function ContentTabsSection({
                     <button
                       type="button"
                       onClick={(e) => {
-                        if (isSeason5) {
+                        if (isComingSoon) {
                           e.stopPropagation();
                           onPlayEpisode(ep);
                         } else {

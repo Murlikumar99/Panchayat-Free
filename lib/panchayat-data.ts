@@ -1,4 +1,5 @@
 import type { StaticImageData } from 'next/image';
+import { buildSeason5HlsProxyUrl } from '@/lib/video-url';
 
 // Official Extracted Prime Video Title Logos & Season Banners
 import panchayatTitleLogo from '@/public/assets/primevideo/panchayat-title-logo.png';
@@ -90,9 +91,18 @@ export interface EpisodeItem {
   hasPrimeBag?: boolean;
   videoUrl?: string;
   hlsUrl?: string;
-  videoSources?: Partial<Record<'1080p' | '720p' | '480p' | '360p', string>>;
+  videoSources?: Partial<Record<'1080p' | '720p' | '480p' | '360p' | '240p', string>>;
   downloadUrl?: string;
   fileSize?: string;
+}
+
+export function isEpisodePlayable(ep?: EpisodeItem | null): boolean {
+  return Boolean(ep && (ep.hlsUrl || ep.videoUrl));
+}
+
+export function getEpisodePrimaryStreamUrl(ep?: EpisodeItem | null): string | undefined {
+  if (!ep) return undefined;
+  return ep.hlsUrl || ep.videoUrl;
 }
 
 export interface SeasonData {
@@ -296,7 +306,27 @@ export const SEASONS_DATA: SeasonData[] = [
         rating: 'U/A 13+',
         thumbnail: s5e3Thumb,
         audio: 'Hindi · 5.1',
-        hasPrimeBag: false,
+        hasPrimeBag: true,
+        hlsUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1548/master.m3u8'
+        ),
+        videoUrl: buildSeason5HlsProxyUrl(
+          'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1548/master.m3u8'
+        ),
+        videoSources: {
+          '720p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1548/720p/index.m3u8'
+          ),
+          '480p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1548/480p/index.m3u8'
+          ),
+          '360p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1548/360p/index.m3u8'
+          ),
+          '240p': buildSeason5HlsProxyUrl(
+            'https://huggingface.co/datasets/FileDrop/videos2/resolve/main/hls/Download_completed_1548/240p/index.m3u8'
+          ),
+        },
       },
       {
         id: 's5-e4',

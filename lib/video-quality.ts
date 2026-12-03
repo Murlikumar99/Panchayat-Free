@@ -1,6 +1,6 @@
 import { sanitizeHttpUrl } from '@/lib/video-url';
 
-export type VideoResolutionKey = '1080p' | '720p' | '480p' | '360p';
+export type VideoResolutionKey = '1080p' | '720p' | '480p' | '360p' | '240p';
 
 export type VideoSourcesMap = Partial<Record<VideoResolutionKey, string>>;
 
@@ -70,6 +70,14 @@ export const RESOLUTION_LADDER: ReadonlyArray<{
     badge: 'SD',
     targetBitrate: '600 Kbps',
   },
+  {
+    key: '240p',
+    height: 240,
+    label: '240p Low Data',
+    shortLabel: '240p',
+    badge: 'SD',
+    targetBitrate: '400 Kbps',
+  },
 ];
 
 const CUSTOM_QUALITY_STORAGE_KEY = 'panchayat_custom_quality_sources_v1';
@@ -93,7 +101,8 @@ export function getResolutionKeyForHeight(height?: number | null): VideoResoluti
   if (!height || height >= 960) return '1080p';
   if (height >= 600) return '720p';
   if (height >= 420) return '480p';
-  return '360p';
+  if (height >= 300) return '360p';
+  return '240p';
 }
 
 export function pickAutoResolution(
@@ -114,13 +123,16 @@ export function pickAutoResolution(
     };
     const conn = nav.connection;
     if (conn?.saveData) {
-      desired = '360p';
+      desired = '240p';
     } else if (typeof conn?.downlink === 'number' && conn.downlink > 0) {
       if (conn.downlink >= 5) desired = '1080p';
       else if (conn.downlink >= 2.2) desired = '720p';
       else if (conn.downlink >= 1.0) desired = '480p';
-      else desired = '360p';
-    } else if (conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g') {
+      else if (conn.downlink >= 0.5) desired = '360p';
+      else desired = '240p';
+    } else if (conn?.effectiveType === 'slow-2g') {
+      desired = '240p';
+    } else if (conn?.effectiveType === '2g') {
       desired = '360p';
     } else if (conn?.effectiveType === '3g') {
       desired = '480p';
@@ -129,7 +141,7 @@ export function pickAutoResolution(
 
   if (availableKeys.includes(desired)) return desired;
 
-  const ladderOrder: VideoResolutionKey[] = ['1080p', '720p', '480p', '360p'];
+  const ladderOrder: VideoResolutionKey[] = ['1080p', '720p', '480p', '360p', '240p'];
   const desiredIdx = ladderOrder.indexOf(desired);
 
   for (let i = desiredIdx; i < ladderOrder.length; i += 1) {
@@ -185,7 +197,9 @@ export function buildHlsQualityOptions(
             ? '720p HD'
             : h >= 480
               ? '480p SD'
-              : `${h}p Data Saver`;
+              : h >= 360
+                ? '360p Data Saver'
+                : `${h}p Low Data`;
 
     options.push({
       id: `hls-${lvl.index}`,

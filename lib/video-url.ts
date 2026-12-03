@@ -114,6 +114,53 @@ function getDailymotionEmbedUrl(parsed: URL): string | null {
 }
 
 export const SIGN_STREAM_ENDPOINT = 'https://yl.edustream.indevs.in/sign';
+export const SEASON_5_HLS_PROXY_ENDPOINT = 'https://aws.nexttoppersstudyrise.workers.dev/';
+const SEASON_5_HLS_PROXY_HOST = 'aws.nexttoppersstudyrise.workers.dev';
+
+/**
+ * Wrap a Season 5 HLS (.m3u8) URL in the dedicated Season 5 Cloudflare Worker proxy.
+ * Idempotent: returns the URL unchanged if already wrapped.
+ */
+export function buildSeason5HlsProxyUrl(m3u8Url: string): string {
+  const safe = sanitizeHttpUrl(m3u8Url);
+  if (!safe) return m3u8Url.trim();
+  try {
+    const parsed = new URL(safe);
+    if (
+      parsed.hostname.toLowerCase() === SEASON_5_HLS_PROXY_HOST &&
+      parsed.searchParams.has('url')
+    ) {
+      return safe;
+    }
+  } catch {
+    // Fall through to wrap
+  }
+  return `${SEASON_5_HLS_PROXY_ENDPOINT}?url=${encodeURIComponent(safe)}`;
+}
+
+function isSeason5ProxyHost(hostname: string): boolean {
+  return hostname.toLowerCase() === SEASON_5_HLS_PROXY_HOST;
+}
+
+function getProxiedHlsInnerUrl(parsed: URL): string | null {
+  const inner = parsed.searchParams.get('url');
+  if (!inner) return null;
+  const safeInner = sanitizeHttpUrl(inner);
+  if (!safeInner) return null;
+  try {
+    const innerParsed = new URL(safeInner);
+    if (
+      isSeason5ProxyHost(parsed.hostname) ||
+      HLS_EXT.test(innerParsed.pathname) ||
+      HLS_EXT.test(safeInner)
+    ) {
+      return safeInner;
+    }
+  } catch {
+    // Ignore parse error
+  }
+  return null;
+}
 
 export interface SignedStreamResponse {
   success?: boolean;
@@ -176,6 +223,15 @@ export function shouldSignVideoUrl(rawUrl: string): boolean {
     const parsed = new URL(safe);
     const host = parsed.hostname.toLowerCase();
 
+    // Never route Season 5 HLS worker proxy or HLS (.m3u8) streams through the direct MKV signer
+    if (isSeason5ProxyHost(host) || HLS_EXT.test(parsed.pathname)) {
+      return false;
+    }
+    const innerUrl = parsed.searchParams.get('url');
+    if (innerUrl && HLS_EXT.test(innerUrl)) {
+      return false;
+    }
+
     // Already a sign endpoint request
     if (host === 'yl.edustream.indevs.in' && parsed.pathname.startsWith('/sign')) {
       return true;
@@ -210,6 +266,7 @@ export function shouldSignVideoUrl(rawUrl: string): boolean {
 /**
  * Request a playable signed video stream URL from `https://yl.edustream.indevs.in/sign?url=...`,
  * extract `signed_url` from the JSON response, and return the playable link.
+ * For HuggingFace HLS (.m3u8) playlists, wraps via the Season 5 HLS proxy worker instead.
  */
 export async function resolvePlayableStreamUrl(
   inputUrl: string,
@@ -217,6 +274,22 @@ export async function resolvePlayableStreamUrl(
 ): Promise<string> {
   const safe = sanitizeHttpUrl(inputUrl);
   if (!safe) return inputUrl;
+
+  try {
+    const parsed = new URL(safe);
+    const host = parsed.hostname.toLowerCase();
+    if (isSeason5ProxyHost(host)) {
+      return safe;
+    }
+    if (
+      HLS_EXT.test(parsed.pathname) &&
+      (host === 'huggingface.co' || host.endsWith('.huggingface.co') || host === 'hf.co')
+    ) {
+      return buildSeason5HlsProxyUrl(safe);
+    }
+  } catch {
+    // Ignore parse error
+  }
 
   if (!shouldSignVideoUrl(safe)) {
     return safe;
@@ -279,6 +352,21 @@ export function parseVideoUrl(input: string): ParsedVideoSource {
 
   const effectiveTargetUrl = unwrapSignEndpointUrl(safeUrl);
   const parsed = new URL(effectiveTargetUrl);
+
+  // Season 5 HLS proxy worker URL or any proxy endpoint wrapping a .m3u8 playlist
+  const proxiedHlsInner = getProxiedHlsInnerUrl(parsed);
+  if (proxiedHlsInner) {
+    const innerParsed = new URL(proxiedHlsInner);
+    return {
+      rawUrl: input,
+      safeUrl: effectiveTargetUrl,
+      kind: 'hls',
+      providerLabel: 'HLS Adaptive Stream (.m3u8)',
+      fileName: extractFilenameFromUrl(innerParsed),
+      isDownloadAttachment: false,
+    };
+  }
+
   const fileName = extractFilenameFromUrl(parsed);
   const disposition = (parsed.searchParams.get('response-content-disposition') ?? '').toLowerCase();
   const isAttachment = disposition.includes('attachment');
@@ -350,11 +438,14 @@ export function parseVideoUrl(input: string): ParsedVideoSource {
   }
 
   if (HLS_EXT.test(parsed.pathname) || (fileName && HLS_EXT.test(fileName))) {
+    const resolvedHlsUrl = isHuggingFaceSource
+      ? buildSeason5HlsProxyUrl(effectiveTargetUrl)
+      : effectiveTargetUrl;
     return {
       rawUrl: input,
-      safeUrl: effectiveTargetUrl,
+      safeUrl: resolvedHlsUrl,
       kind: 'hls',
-      providerLabel: 'HLS Stream (.m3u8)',
+      providerLabel: 'HLS Adaptive Stream (.m3u8)',
       fileName,
       isDownloadAttachment: false,
     };

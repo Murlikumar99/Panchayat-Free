@@ -15,6 +15,7 @@ import {
   SEASONS_DATA,
   TRAILERS_DATA,
   SEASON_5_TRAILER_URL,
+  isEpisodePlayable,
   type EpisodeItem,
   type RelatedTitle,
   type TrailerItem,
@@ -89,7 +90,7 @@ export function PrimeDetailApp() {
   };
 
   const handlePlayEpisode = (episode: EpisodeItem) => {
-    if (episode.season === 5) {
+    if (!isEpisodePlayable(episode)) {
       showToast('Coming Soon - Season 5 releases December 3, 2026', 'coming-soon');
       return;
     }
@@ -132,7 +133,10 @@ export function PrimeDetailApp() {
   };
 
   const handleToggleDownload = (episodeId: string) => {
-    if (episodeId.startsWith('s5-')) {
+    const targetEpisode = SEASONS_DATA.flatMap((s) => s.episodes).find(
+      (ep) => ep.id === episodeId
+    );
+    if (!isEpisodePlayable(targetEpisode)) {
       showToast('Coming Soon - Season 5 releases December 3, 2026', 'coming-soon');
       return;
     }

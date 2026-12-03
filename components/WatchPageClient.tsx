@@ -6,6 +6,8 @@ import {
   SEASONS_DATA,
   DEFAULT_VIDEO_URL,
   SEASON_5_TRAILER_URL,
+  isEpisodePlayable,
+  getEpisodePrimaryStreamUrl,
 } from '@/lib/panchayat-data';
 import { PlaybackModal } from '@/components/PlaybackModal';
 
@@ -26,13 +28,13 @@ export function WatchPageClient() {
     );
   }, [seasonParam, epParam]);
 
-  const effectiveIsTrailer = isTrailer || (seasonParam === 5 && !urlParam);
+  const effectiveIsTrailer = isTrailer || (!urlParam && !isEpisodePlayable(episode));
 
   const resolvedInitialUrl =
     urlParam ||
     (effectiveIsTrailer
       ? SEASON_5_TRAILER_URL
-      : (episode?.videoUrl || DEFAULT_VIDEO_URL));
+      : (getEpisodePrimaryStreamUrl(episode) || DEFAULT_VIDEO_URL));
 
   return (
     <PlaybackModal
@@ -50,8 +52,9 @@ export function WatchPageClient() {
         const params = new URLSearchParams();
         params.set('season', String(nextEp.season));
         params.set('ep', String(nextEp.number));
-        if (nextEp.videoUrl || DEFAULT_VIDEO_URL) {
-          params.set('url', nextEp.videoUrl || DEFAULT_VIDEO_URL);
+        const nextStreamUrl = getEpisodePrimaryStreamUrl(nextEp) || DEFAULT_VIDEO_URL;
+        if (nextStreamUrl) {
+          params.set('url', nextStreamUrl);
         }
         router.replace(`/watch?${params.toString()}`);
       }}

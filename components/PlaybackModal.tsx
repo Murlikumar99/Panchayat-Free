@@ -43,9 +43,18 @@ import {
   SEASON_5_TRAILER_URL,
   SHOW_HERO_IMAGE,
   SEASONS_DATA,
+  isEpisodePlayable,
+  getEpisodePrimaryStreamUrl,
   type EpisodeItem,
 } from '@/lib/panchayat-data';
-import { parseVideoUrl } from '@/lib/video-url';
+import { parseVideoUrl, resolvePlayableStreamUrl } from '@/lib/video-url';
+import {
+  buildHlsQualityOptions,
+  buildMultiSourceQualityOptions,
+  getBadgeForHeight,
+  type HlsLevelSummary,
+  type QualityOptionItem,
+} from '@/lib/video-quality';
 import { PrimeVectorIcon } from '@/components/PrimeVectorIcon';
 import { PrimeLoadingSpinner } from '@/components/PrimeLoadingSpinner';
 
@@ -147,10 +156,12 @@ export function PlaybackModal({
   onClose,
 }: PlaybackModalProps) {
   const defaultDuration = isTrailer ? 148 : (episode?.durationSeconds ?? 2301);
-  const defaultStart = isTrailer ? 0 : (episode?.season === 5 && episode?.number === 1 ? 754 : 0);
+  const defaultStart = 0;
   const resolvedInitialUrl =
     initialUrl ||
-    (isTrailer ? SEASON_5_TRAILER_URL : (episode?.videoUrl || DEFAULT_VIDEO_URL));
+    (isTrailer
+      ? SEASON_5_TRAILER_URL
+      : (getEpisodePrimaryStreamUrl(episode) || DEFAULT_VIDEO_URL));
 
   const [activeUrl, setActiveUrl] = useState(resolvedInitialUrl);
   const [urlInput, setUrlInput] = useState(resolvedInitialUrl);
@@ -167,6 +178,9 @@ export function PlaybackModal({
   const [speed, setSpeed] = useState<number>(1);
   const [qualityLabel, setQualityLabel] = useState<string>('Auto (1080p)');
   const [qualityBadge, setQualityBadge] = useState<'4K' | 'HD' | 'SD'>('HD');
+  const [selectedQualityId, setSelectedQualityId] = useState<string>('auto');
+  const [hlsLevels, setHlsLevels] = useState<HlsLevelSummary[]>([]);
+  const [activeHlsLevel, setActiveHlsLevel] = useState<number>(-1);
   const [subtitle, setSubtitle] = useState<string>('Off');
   const [audioTrack, setAudioTrack] = useState<string>('Hindi (Original)');
   const [autoPlayNext, setAutoPlayNext] = useState<boolean>(true);
@@ -228,6 +242,11 @@ export function PlaybackModal({
 
   const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const hlsRef = useRef<{
+    destroy: () => void;
+    currentLevel: number;
+    nextLevel: number;
+  } | null>(null);
   const timelineTrackRef = useRef<HTMLDivElement>(null);
   const currentEpisodeCardRef = useRef<HTMLButtonElement>(null);
   const hideTimerRef = useRef<number | null>(null);
@@ -382,6 +401,9 @@ export function PlaybackModal({
       setDetectedVideoHeight(null);
       setDetectedAudioList(null);
       setDetectedSubtitleList(null);
+      setHlsLevels([]);
+      setActiveHlsLevel(-1);
+      setSelectedQualityId('auto');
       setSavedProgressMap(readAllSavedEpisodeProgress());
       if (episode?.season) {
         setSelectorSeason(episode.season);
@@ -417,26 +439,165 @@ export function PlaybackModal({
   const isEmbedVideo = parsedSource.kind === 'embed' && Boolean(parsedSource.embedUrl);
 
   // Filter quality levels, audio tracks, and subtitles to those available in the active source
-  const availableQualityOptions = useMemo(() => {
-    if (!isNativeVideo) return QUALITY_MENU_OPTIONS;
-    if (detectedVideoHeight && detectedVideoHeight >= 2160) {
-      return QUALITY_MENU_OPTIONS;
+  const episodeVideoSources = episode?.videoSources;
+  const availableQualityOptions = useMemo<QualityOptionItem[]>(() => {
+    if (parsedSource.kind === 'hls' && hlsLevels.length > 0) {
+      return buildHlsQualityOptions(hlsLevels, activeHlsLevel);
     }
+
+    if (episodeVideoSources && Object.keys(episodeVideoSources).length > 0) {
+      const { options } = buildMultiSourceQualityOptions(
+        episodeVideoSources,
+        parsedSource.safeUrl,
+        detectedVideoHeight
+      );
+      const available = options.filter((opt) => opt.available);
+      if (available.length > 0) {
+        return available;
+      }
+    }
+
+    if (!isNativeVideo) {
+      return QUALITY_MENU_OPTIONS.map((opt, idx) => ({
+        id: idx === 0 ? 'auto' : `preset-${idx}`,
+        key: idx === 0 ? 'auto' : '1080p',
+        label: opt.label,
+        shortLabel: opt.label,
+        badge: opt.badge,
+        available: true,
+        isAuto: idx === 0,
+      }));
+    }
+
+    if (detectedVideoHeight && detectedVideoHeight >= 2160) {
+      return QUALITY_MENU_OPTIONS.map((opt, idx) => ({
+        id: idx === 0 ? 'auto' : `preset-${idx}`,
+        key: idx === 0 ? 'auto' : '1080p',
+        label: opt.label,
+        shortLabel: opt.label,
+        badge: opt.badge,
+        available: true,
+        isAuto: idx === 0,
+      }));
+    }
+
     if (detectedVideoHeight && detectedVideoHeight > 0 && detectedVideoHeight <= 720) {
       return [
-        { label: 'Auto (720p)', badge: 'HD' as const },
-        { label: '720p HD', badge: 'HD' as const },
-        { label: '480p Data Saver', badge: 'SD' as const },
+        {
+          id: 'auto',
+          key: 'auto',
+          label: `Auto (${detectedVideoHeight}p)`,
+          shortLabel: `${detectedVideoHeight}p`,
+          badge: getBadgeForHeight(detectedVideoHeight),
+          available: true,
+          isAuto: true,
+        },
+        {
+          id: '720p',
+          key: '720p',
+          label: '720p HD',
+          shortLabel: '720p',
+          badge: 'HD',
+          available: true,
+        },
+        {
+          id: '480p',
+          key: '480p',
+          label: '480p SD',
+          shortLabel: '480p',
+          badge: 'SD',
+          available: true,
+        },
       ];
     }
+
     if (parsedSource.kind === 'direct') {
       return [
-        { label: 'Auto (1080p)', badge: 'HD' as const },
-        { label: '1080p Full HD', badge: 'HD' as const },
+        {
+          id: 'auto',
+          key: 'auto',
+          label: 'Auto (1080p)',
+          shortLabel: '1080p',
+          badge: 'HD',
+          available: true,
+          isAuto: true,
+        },
+        {
+          id: '1080p',
+          key: '1080p',
+          label: '1080p Full HD',
+          shortLabel: '1080p',
+          badge: 'HD',
+          available: true,
+        },
       ];
     }
-    return QUALITY_MENU_OPTIONS.filter((opt) => opt.badge !== '4K');
-  }, [isNativeVideo, detectedVideoHeight, parsedSource.kind]);
+
+    return QUALITY_MENU_OPTIONS.filter((opt) => opt.badge !== '4K').map((opt, idx) => ({
+      id: idx === 0 ? 'auto' : `preset-${idx}`,
+      key: idx === 0 ? 'auto' : '1080p',
+      label: opt.label,
+      shortLabel: opt.label,
+      badge: opt.badge,
+      available: true,
+      isAuto: idx === 0,
+    }));
+  }, [
+    parsedSource.kind,
+    parsedSource.safeUrl,
+    hlsLevels,
+    activeHlsLevel,
+    episodeVideoSources,
+    isNativeVideo,
+    detectedVideoHeight,
+  ]);
+
+  const activeQualityOption = useMemo(() => {
+    return (
+      availableQualityOptions.find((opt) => opt.id === selectedQualityId) ??
+      availableQualityOptions.find((opt) => opt.label === qualityLabel) ??
+      availableQualityOptions[0]
+    );
+  }, [availableQualityOptions, selectedQualityId, qualityLabel]);
+
+  const displayedQualityLabel = activeQualityOption?.label ?? qualityLabel;
+
+  const handleSelectQualityOption = (opt: QualityOptionItem) => {
+    setSelectedQualityId(opt.id);
+    setQualityLabel(opt.label);
+    setQualityBadge(opt.badge);
+
+    if (hlsRef.current && typeof opt.hlsLevel === 'number') {
+      hlsRef.current.currentLevel = opt.hlsLevel;
+      hlsRef.current.nextLevel = opt.hlsLevel;
+      if (opt.hlsLevel >= 0) {
+        setActiveHlsLevel(opt.hlsLevel);
+      }
+      setSettingsView('main');
+      return;
+    }
+
+    if (opt.isAuto && episode?.hlsUrl && activeUrl !== episode.hlsUrl) {
+      pendingResumeTimeRef.current = latestTimeRef.current;
+      setMediaLoadError(false);
+      setIsBuffering(true);
+      setActiveUrl(episode.hlsUrl);
+      setSettingsView('main');
+      return;
+    }
+
+    if (opt.url && opt.url !== activeUrl) {
+      pendingResumeTimeRef.current = latestTimeRef.current;
+      setMediaLoadError(false);
+      setIsBuffering(true);
+      setActiveUrl(opt.url);
+      setSettingsView('main');
+      return;
+    }
+
+    triggerPreviewBuffer(420);
+    setSettingsView('main');
+  };
 
   const availableAudioOptions = useMemo(() => {
     if (detectedAudioList && detectedAudioList.length > 0) {
@@ -578,37 +739,118 @@ export function PlaybackModal({
     if (!videoEl || !parsedSource.safeUrl || mediaLoadError) return;
     if (parsedSource.kind !== 'direct' && parsedSource.kind !== 'hls') return;
 
-    let hlsInstance: { destroy: () => void } | null = null;
+    let hlsInstance: { destroy: () => void; currentLevel: number; nextLevel: number } | null = null;
     let cancelled = false;
+    const abortController = new AbortController();
 
     const attachSource = async () => {
       if (parsedSource.kind === 'hls') {
-        if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
-          videoEl.src = parsedSource.safeUrl!;
-        } else {
-          try {
-            const mod = await import('hls.js');
-            const Hls = mod.default;
-            if (cancelled) return;
-            if (Hls.isSupported()) {
-              const hls = new Hls({ enableWorker: true });
-              hls.loadSource(parsedSource.safeUrl!);
-              hls.attachMedia(videoEl);
-              hls.on(Hls.Events.ERROR, (_evt, data) => {
-                if (data.fatal) {
-                  setMediaLoadError(true);
-                }
+        setHlsLevels([]);
+        setActiveHlsLevel(-1);
+        let attachedWithHlsJs = false;
+
+        try {
+          const mod = await import('hls.js');
+          const Hls = mod.default;
+          if (cancelled) return;
+
+          if (Hls.isSupported()) {
+            attachedWithHlsJs = true;
+            let networkRecoveryAttempts = 0;
+            let mediaRecoveryAttempts = 0;
+
+            const hls = new Hls({
+              enableWorker: true,
+              lowLatencyMode: false,
+              backBufferLength: 60,
+            });
+            hls.loadSource(parsedSource.safeUrl!);
+            hls.attachMedia(videoEl);
+
+            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+              if (cancelled) return;
+              const levels: HlsLevelSummary[] = hls.levels.map((lvl, index) => ({
+                index,
+                height: lvl.height || 0,
+                width: lvl.width || 0,
+                bitrate: lvl.bitrate || 0,
+              }));
+              setHlsLevels(levels);
+              setActiveHlsLevel(hls.currentLevel);
+
+              const bestHeight = levels.reduce((max, item) => Math.max(max, item.height), 0);
+              if (bestHeight > 0) {
+                setDetectedVideoHeight(bestHeight);
+                setQualityBadge(getBadgeForHeight(bestHeight));
+              }
+
+              videoEl.play().catch(() => {
+                // Autoplay may be blocked by browser policy; user can click play
               });
-              hlsInstance = hls;
-            } else {
+            });
+
+            hls.on(Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
+              if (cancelled) return;
+              setActiveHlsLevel(data.level);
+              const switched = hls.levels[data.level];
+              if (switched?.height) {
+                setDetectedVideoHeight(switched.height);
+                setQualityBadge(getBadgeForHeight(switched.height));
+              }
+            });
+
+            hls.on(Hls.Events.ERROR, (_evt, data) => {
+              if (cancelled || !data.fatal) return;
+              if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRecoveryAttempts < 2) {
+                networkRecoveryAttempts += 1;
+                hls.startLoad();
+                return;
+              }
+              if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveryAttempts < 2) {
+                mediaRecoveryAttempts += 1;
+                hls.recoverMediaError();
+                return;
+              }
+              hls.destroy();
+              hlsRef.current = null;
               setMediaLoadError(true);
-            }
-          } catch {
-            if (!cancelled) setMediaLoadError(true);
+            });
+
+            hlsInstance = hls;
+            hlsRef.current = hls;
+          }
+        } catch {
+          if (cancelled) return;
+        }
+
+        if (!attachedWithHlsJs) {
+          if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+            videoEl.src = parsedSource.safeUrl!;
+          } else {
+            setMediaLoadError(true);
+            return;
           }
         }
       } else {
-        videoEl.src = parsedSource.safeUrl!;
+        setHlsLevels([]);
+        setActiveHlsLevel(-1);
+        let playableUrl = parsedSource.safeUrl!;
+        try {
+          playableUrl = await resolvePlayableStreamUrl(
+            parsedSource.safeUrl!,
+            abortController.signal
+          );
+        } catch (err) {
+          if (
+            cancelled ||
+            abortController.signal.aborted ||
+            (err instanceof DOMException && err.name === 'AbortError')
+          ) {
+            return;
+          }
+        }
+        if (cancelled) return;
+        videoEl.src = playableUrl;
       }
 
       if (!cancelled) {
@@ -625,9 +867,11 @@ export function PlaybackModal({
 
     return () => {
       cancelled = true;
+      abortController.abort();
       if (hlsInstance) {
         hlsInstance.destroy();
       }
+      hlsRef.current = null;
       videoEl.removeAttribute('src');
       videoEl.load();
     };
@@ -674,24 +918,25 @@ export function PlaybackModal({
     };
   }, [isNativeVideo, isEmbedVideo, activeUrl]);
 
-  // Next available episode across current season or next playable season (Seasons 1-4)
+  // Next available playable episode across current season or next season
   const nextEpisode = useMemo(() => {
     if (isTrailer || !episode) return null;
     const seasonObj = SEASONS_DATA.find((s) => s.seasonNumber === episode.season);
     if (!seasonObj) return null;
     const sameSeasonNext = seasonObj.episodes.find((ep) => ep.number === episode.number + 1);
-    if (sameSeasonNext && sameSeasonNext.season !== 5 && sameSeasonNext.videoUrl) {
-      return sameSeasonNext;
+    if (isEpisodePlayable(sameSeasonNext)) {
+      return sameSeasonNext ?? null;
     }
     const nextSeasonObj = SEASONS_DATA.find(
-      (s) => s.seasonNumber === episode.season + 1 && s.seasonNumber !== 5
+      (s) => s.seasonNumber === episode.season + 1
     );
-    const firstOfNextSeason = nextSeasonObj?.episodes[0] ?? null;
-    return firstOfNextSeason && firstOfNextSeason.videoUrl ? firstOfNextSeason : null;
+    const firstPlayableOfNextSeason =
+      nextSeasonObj?.episodes.find((ep) => isEpisodePlayable(ep)) ?? null;
+    return firstPlayableOfNextSeason;
   }, [episode, isTrailer]);
 
   const handleGoToNextEpisode = () => {
-    if (!nextEpisode || nextEpisode.season === 5 || !onSelectEpisode || isSwitchingEpisode) {
+    if (!nextEpisode || !isEpisodePlayable(nextEpisode) || !onSelectEpisode || isSwitchingEpisode) {
       return;
     }
     if (episode?.id && !isTrailer) {
@@ -706,7 +951,7 @@ export function PlaybackModal({
   };
 
   const handleSelectEpisodeFromMenu = (targetEp: EpisodeItem) => {
-    if (targetEp.season === 5) {
+    if (!isEpisodePlayable(targetEp)) {
       setComingSoonNotice('Coming Soon - Season 5 releases December 3, 2026');
       window.setTimeout(() => setComingSoonNotice(null), 3200);
       return;
@@ -1493,7 +1738,7 @@ export function PlaybackModal({
               if (episode?.id) {
                 writeSavedEpisodeProgress(episode.id, duration, duration);
               }
-              if (nextEpisode && nextEpisode.season !== 5 && onSelectEpisode) {
+              if (nextEpisode && isEpisodePlayable(nextEpisode) && onSelectEpisode) {
                 if (autoPlayNext && !autoPlayCancelled) {
                   setAutoPlayCountdown(10);
                 }
@@ -1536,7 +1781,7 @@ export function PlaybackModal({
                 className="absolute inset-x-4 bottom-24 z-30 mx-auto flex max-w-md flex-col items-center gap-3 rounded-[14px] border border-[rgba(255,255,255,0.08)] bg-[rgba(20,23,28,0.94)] px-5 py-4 text-center backdrop-blur-[20px]"
               >
                 <p className="text-[13px] font-medium text-[#F5F5F5]">
-                  Stream playback encountered a network or codec interruption. You can retry the stream or open the 1080p file directly.
+                  Stream playback encountered a network or codec interruption. You can retry the stream or open the stream URL directly.
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2.5">
                   <button
@@ -1547,20 +1792,32 @@ export function PlaybackModal({
                     <RefreshCw className="h-4 w-4 text-white" strokeWidth={2} />
                     <span>Retry Playback</span>
                   </button>
-                  <a
-                    href={episode?.downloadUrl || parsedSource.safeUrl!}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    download
-                    className="inline-flex h-[36px] items-center gap-2 rounded-[8px] bg-white px-4 text-[13px] font-semibold text-black transition-colors hover:bg-white/90"
-                  >
-                    <Download className="h-4 w-4" strokeWidth={2} />
-                    <span>
-                      {episode?.fileSize
-                        ? `Download 1080p (${episode.fileSize})`
-                        : 'Open 1080p Video'}
-                    </span>
-                  </a>
+                  {episode?.downloadUrl ? (
+                    <a
+                      href={episode.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download
+                      className="inline-flex h-[36px] items-center gap-2 rounded-[8px] bg-white px-4 text-[13px] font-semibold text-black transition-colors hover:bg-white/90"
+                    >
+                      <Download className="h-4 w-4" strokeWidth={2} />
+                      <span>
+                        {episode.fileSize
+                          ? `Download 1080p (${episode.fileSize})`
+                          : 'Open 1080p Video'}
+                      </span>
+                    </a>
+                  ) : parsedSource.safeUrl ? (
+                    <a
+                      href={parsedSource.safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-[36px] items-center gap-2 rounded-[8px] bg-white px-4 text-[13px] font-semibold text-black transition-colors hover:bg-white/90"
+                    >
+                      <ExternalLink className="h-4 w-4" strokeWidth={2} />
+                      <span>Open Stream URL</span>
+                    </a>
+                  ) : null}
                 </div>
               </div>
             )}
@@ -1931,7 +2188,7 @@ export function PlaybackModal({
                               </div>
                               <div className="flex shrink-0 items-center gap-1.5 text-[#A1A1AA]">
                                 <span className="whitespace-nowrap text-[13px] max-lg:landscape:text-[12px]">
-                                  {qualityLabel}
+                                  {displayedQualityLabel}
                                 </span>
                                 <ChevronRight
                                   className="h-[14px] w-[14px] text-[#A1A1AA]"
@@ -2072,20 +2329,22 @@ export function PlaybackModal({
                             </button>
                             <div className="space-y-0.5">
                               {availableQualityOptions.map((opt) => {
-                                const selected = qualityLabel === opt.label;
+                                const selected = activeQualityOption?.id === opt.id;
                                 return (
                                   <button
-                                    key={opt.label}
+                                    key={opt.id}
                                     type="button"
-                                    onClick={() => {
-                                      setQualityLabel(opt.label);
-                                      setQualityBadge(opt.badge);
-                                      triggerPreviewBuffer(420);
-                                      setSettingsView('main');
-                                    }}
-                                    className="flex h-[40px] w-full items-center justify-between rounded-[8px] px-2.5 text-left text-[13px] font-medium text-[#F5F5F5] transition-colors hover:bg-white/[0.07] max-lg:landscape:h-[36px] max-lg:landscape:text-[12px]"
+                                    onClick={() => handleSelectQualityOption(opt)}
+                                    className="flex h-[40px] w-full items-center justify-between gap-2 rounded-[8px] px-2.5 text-left text-[13px] font-medium text-[#F5F5F5] transition-colors hover:bg-white/[0.07] max-lg:landscape:h-[36px] max-lg:landscape:text-[12px]"
                                   >
-                                    <span>{opt.label}</span>
+                                    <div className="flex min-w-0 items-center gap-2">
+                                      <span className="truncate">{opt.label}</span>
+                                      {opt.subtitle && (
+                                        <span className="shrink-0 text-[11px] font-normal text-[#A1A1AA]">
+                                          {opt.subtitle}
+                                        </span>
+                                      )}
+                                    </div>
                                     {selected && (
                                       <Check
                                         className="h-[16px] w-[16px] shrink-0 text-[#FFFFFF]"
@@ -2615,7 +2874,7 @@ export function PlaybackModal({
 
                           {(!savedSeconds || isCurrent || isCompleted) && (
                             <span className="tabular-nums">
-                              {ep.season === 5 ? `${ep.duration} · Coming Soon` : ep.duration}
+                              {!isEpisodePlayable(ep) ? `${ep.duration} · Coming Soon` : ep.duration}
                             </span>
                           )}
                         </div>
