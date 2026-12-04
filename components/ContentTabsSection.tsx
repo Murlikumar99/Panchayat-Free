@@ -253,7 +253,7 @@ export function ContentTabsSection({
                             if (isComingSoon) e.stopPropagation();
                             onPlayEpisode(ep);
                           }}
-                          className="line-clamp-1 text-left font-display text-[15.5px] font-bold leading-snug text-white transition-colors hover:text-white/80 sm:text-[16.5px]"
+                          className="break-words text-left font-display text-[15.5px] font-bold leading-snug text-white transition-colors hover:text-white/80 sm:text-[16.5px]"
                         >
                           {ep.number}. {ep.title}
                         </button>

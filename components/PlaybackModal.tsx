@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import {
@@ -55,6 +55,11 @@ import {
   type HlsLevelSummary,
   type QualityOptionItem,
 } from '@/lib/video-quality';
+import {
+  buildEpisodeDownloadFilename,
+  downloadDirectVideo,
+  downloadHlsVideo,
+} from '@/lib/video-download';
 import { PrimeVectorIcon } from '@/components/PrimeVectorIcon';
 import { PrimeLoadingSpinner } from '@/components/PrimeLoadingSpinner';
 
@@ -192,8 +197,25 @@ export function PlaybackModal({
   const [isPip, setIsPip] = useState(false);
   const [isScreenLocked, setIsScreenLocked] = useState(false);
   const [openPanel, setOpenPanel] = useState<
-    'url' | 'subtitles' | 'settings' | 'cast' | 'episodes' | null
+    'url' | 'subtitles' | 'settings' | 'cast' | 'episodes' | 'download' | null
   >(null);
+  const [downloadState, setDownloadState] = useState<{
+    active: boolean;
+    quality: string;
+    progress: number;
+    statusText: string;
+    error: string | null;
+  }>({
+    active: false,
+    quality: '',
+    progress: 0,
+    statusText: '',
+    error: null,
+  });
+  const [downloadRequest, setDownloadRequest] = useState<{
+    url: string;
+    quality: string;
+  } | null>(null);
   const [selectorSeason, setSelectorSeason] = useState<number>(episode?.season ?? 1);
   const [seasonDropdownOpen, setSeasonDropdownOpen] = useState(false);
   const [savedProgressMap, setSavedProgressMap] = useState<Record<string, number>>({});
@@ -1173,6 +1195,132 @@ export function PlaybackModal({
     };
   }, []);
 
+  const handleCancelDownload = useCallback(() => {
+    setDownloadRequest(null);
+    setDownloadState({
+      active: false,
+      quality: '',
+      progress: 0,
+      statusText: '',
+      error: null,
+    });
+  }, []);
+
+  const handleStartEpisodeDownload = useCallback(
+    (targetUrl: string, qualityKey: string) => {
+      if (downloadRequest) return;
+      setDownloadRequest({ url: targetUrl, quality: qualityKey });
+    },
+    [downloadRequest]
+  );
+
+  useEffect(() => {
+    if (!downloadRequest) return;
+    const { url: targetUrl, quality: qualityKey } = downloadRequest;
+    const controller = new AbortController();
+    let cancelled = false;
+
+    const epSeason = episode?.season ?? 5;
+    const epNumber = episode?.number ?? 1;
+    const epTitle = isTrailer ? (trailerTitle || 'Trailer') : (episode?.title ?? 'Episode');
+    const targetParsed = parseVideoUrl(targetUrl);
+
+    const runDownload = async () => {
+      setDownloadState({
+        active: true,
+        quality: qualityKey,
+        progress: 0,
+        statusText:
+          targetParsed.kind === 'hls'
+            ? `Preparing ${qualityKey} stream...`
+            : `Resolving ${qualityKey} download link...`,
+        error: null,
+      });
+
+      try {
+        if (targetParsed.kind === 'hls') {
+          const filename = buildEpisodeDownloadFilename(
+            epSeason,
+            epNumber,
+            epTitle,
+            qualityKey,
+            'ts'
+          );
+          await downloadHlsVideo(
+            targetParsed.safeUrl || targetUrl,
+            filename,
+            (pct, done, total) => {
+              if (cancelled) return;
+              setDownloadState((prev) => ({
+                ...prev,
+                progress: pct,
+                statusText: `Downloading ${qualityKey} (${done}/${total}) · ${pct}%`,
+              }));
+            },
+            controller.signal
+          );
+          if (!cancelled) {
+            setDownloadState({
+              active: false,
+              quality: qualityKey,
+              progress: 100,
+              statusText: `${qualityKey} download saved`,
+              error: null,
+            });
+          }
+        } else {
+          const filename = buildEpisodeDownloadFilename(
+            epSeason,
+            epNumber,
+            epTitle,
+            qualityKey,
+            'mkv'
+          );
+          await downloadDirectVideo(
+            targetParsed.safeUrl || targetUrl,
+            filename,
+            controller.signal
+          );
+          if (!cancelled) {
+            setDownloadState({
+              active: false,
+              quality: qualityKey,
+              progress: 100,
+              statusText: `${qualityKey} download started`,
+              error: null,
+            });
+          }
+        }
+      } catch (err) {
+        if (
+          cancelled ||
+          controller.signal.aborted ||
+          (err instanceof DOMException && err.name === 'AbortError')
+        ) {
+          return;
+        }
+        setDownloadState({
+          active: false,
+          quality: '',
+          progress: 0,
+          statusText: '',
+          error: 'Download could not complete. Please try again or pick another quality.',
+        });
+      } finally {
+        if (!cancelled) {
+          setDownloadRequest(null);
+        }
+      }
+    };
+
+    runDownload();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [downloadRequest, episode?.number, episode?.season, episode?.title, isTrailer, trailerTitle]);
+
   const handleVideoSurfaceClick = (e: React.MouseEvent<HTMLElement>) => {
     if (didHold2xRef.current) {
       didHold2xRef.current = false;
@@ -1182,7 +1330,12 @@ export function PlaybackModal({
       revealControls();
       return;
     }
-    // Double-tap / double-click gesture on left 30% (-10s) or right 30% (+10s)
+    if (openPanel) {
+      setSeasonDropdownOpen(false);
+      setOpenPanel(null);
+      return;
+    }
+    // Double-tap / double-click gesture on left 34% (-10s) or right 34% (+10s)
     const rect = stageRef.current?.getBoundingClientRect();
     const now = e.timeStamp;
     if (rect && rect.width > 0) {
@@ -1201,14 +1354,25 @@ export function PlaybackModal({
       }
       lastTapRef.current = { time: now, x: e.clientX };
     }
-    togglePlayPause();
+
+    // Tapping anywhere on the video toggles overlay visibility instead of pausing playback
+    if (showControls && isPlaying) {
+      if (hideTimerRef.current) {
+        window.clearTimeout(hideTimerRef.current);
+      }
+      setShowControls(false);
+    } else {
+      revealControls();
+    }
   };
 
   const handleStageTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    revealControls();
-    if (isScreenLocked || openPanel || isEmbedVideo || e.touches.length !== 1) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, a, input, [role="switch"], [data-timeline="true"]')) return;
+    if (target?.closest('button, a, input, [role="switch"], [data-timeline="true"]')) {
+      revealControls();
+      return;
+    }
+    if (isScreenLocked || openPanel || isEmbedVideo || e.touches.length !== 1) return;
     const touch = e.touches[0];
     touchSwipeRef.current = {
       startX: touch.clientX,
@@ -1447,7 +1611,7 @@ export function PlaybackModal({
   const showNextEpisodeButton = Boolean(
     !isTrailer &&
       nextEpisode &&
-      nextEpisode.season !== 5 &&
+      isEpisodePlayable(nextEpisode) &&
       onSelectEpisode &&
       !isScreenLocked &&
       ((duration > 0 && duration - currentTime <= 60 && currentTime > 0) ||
@@ -1533,24 +1697,165 @@ export function PlaybackModal({
             <Search className="h-5 w-5" strokeWidth={2} />
           </button>
 
-          {(episode?.downloadUrl || parsedSource.safeUrl) && (
-            <a
-              href={episode?.downloadUrl || parsedSource.safeUrl!}
-              target="_blank"
-              rel="noopener noreferrer"
-              download
-              aria-label="Download episode video"
-              title={
-                episode?.fileSize
-                  ? `Download 1080p (${episode.fileSize})`
-                  : parsedSource.fileName
-                    ? `Download ${parsedSource.fileName}`
+          {(episode?.downloadUrl || episode?.videoSources || parsedSource.safeUrl) && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setSeasonDropdownOpen(false);
+                  setOpenPanel((prev) => (prev === 'download' ? null : 'download'));
+                }}
+                aria-label="Download episode video"
+                aria-expanded={openPanel === 'download'}
+                title={
+                  episode?.fileSize
+                    ? `Download 1080p (${episode.fileSize})`
                     : 'Download video'
-              }
-              className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10"
-            >
-              <Download className="h-5 w-5" strokeWidth={2} />
-            </a>
+                }
+                className={`relative flex h-10 w-10 items-center justify-center rounded-full transition-colors ${
+                  openPanel === 'download' || downloadState.active
+                    ? 'bg-white/20 text-white'
+                    : 'text-white hover:bg-white/10'
+                }`}
+              >
+                <Download className="h-5 w-5" strokeWidth={2} />
+                {downloadState.active && (
+                  <span className="absolute -bottom-0.5 right-0.5 rounded bg-white px-1 text-[9px] font-bold leading-tight text-black tabular-nums">
+                    {downloadState.progress}%
+                  </span>
+                )}
+              </button>
+
+              <AnimatePresence>
+                {openPanel === 'download' && (
+                  <motion.div
+                    key="download-popover"
+                    initial={{ opacity: 0, scale: 0.97 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.97 }}
+                    transition={{ duration: 0.15, ease: 'easeOut' }}
+                    role="dialog"
+                    aria-label="Download episode"
+                    className="ott-glass-surface ott-thin-scrollbar absolute right-0 top-[calc(100%+8px)] z-50 w-[290px] max-w-[calc(100vw-24px)] origin-top-right overflow-hidden rounded-[14px] p-3 text-[#F5F5F5]"
+                  >
+                    <div className="mb-2 flex items-center justify-between border-b border-white/[0.08] pb-2">
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-semibold text-[#F5F5F5]">
+                          Download Episode
+                        </p>
+                        <p className="mt-0.5 break-words text-[11px] text-[#A1A1AA]">
+                          {episodeLabel}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setOpenPanel(null)}
+                        aria-label="Close download menu"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#A1A1AA] hover:bg-white/[0.08] hover:text-white"
+                      >
+                        <X className="h-4 w-4" strokeWidth={2} />
+                      </button>
+                    </div>
+
+                    {downloadState.active ? (
+                      <div className="space-y-2.5 py-1">
+                        <p className="text-[12px] font-medium text-[#F5F5F5] tabular-nums">
+                          {downloadState.statusText}
+                        </p>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                          <div
+                            className="h-full bg-white transition-all duration-150"
+                            style={{ width: `${Math.max(4, downloadState.progress)}%` }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCancelDownload}
+                          className="w-full rounded-[8px] border border-white/[0.14] bg-white/[0.06] py-1.5 text-[12px] font-semibold text-[#F5F5F5] transition-colors hover:bg-white/[0.12]"
+                        >
+                          Cancel Download
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-1">
+                        {episode?.downloadUrl ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleStartEpisodeDownload(episode.downloadUrl!, '1080p')
+                            }
+                            className="flex h-[40px] w-full items-center justify-between rounded-[8px] bg-white px-3 text-left text-[13px] font-semibold text-black transition-colors hover:bg-white/90"
+                          >
+                            <span className="flex items-center gap-2">
+                              <Download className="h-4 w-4" strokeWidth={2} />
+                              <span>1080p Full HD</span>
+                            </span>
+                            {episode.fileSize && (
+                              <span className="text-[11px] font-medium text-black/70 tabular-nums">
+                                {episode.fileSize}
+                              </span>
+                            )}
+                          </button>
+                        ) : episode?.videoSources && Object.keys(episode.videoSources).length > 0 ? (
+                          (['1080p', '720p', '480p', '360p', '240p'] as const)
+                            .filter((q) => Boolean(episode.videoSources?.[q]))
+                            .map((q) => (
+                              <button
+                                key={q}
+                                type="button"
+                                onClick={() =>
+                                  handleStartEpisodeDownload(episode.videoSources![q]!, q)
+                                }
+                                className="flex h-[38px] w-full items-center justify-between rounded-[8px] px-2.5 text-left text-[13px] font-medium text-[#F5F5F5] transition-colors hover:bg-white/[0.08]"
+                              >
+                                <span className="flex items-center gap-2">
+                                  <Download className="h-3.5 w-3.5 text-white" strokeWidth={2} />
+                                  <span>
+                                    {q === '1080p'
+                                      ? '1080p Full HD'
+                                      : q === '720p'
+                                        ? '720p HD'
+                                        : q === '480p'
+                                          ? '480p SD'
+                                          : q === '360p'
+                                            ? '360p Data Saver'
+                                            : '240p Low Data'}
+                                  </span>
+                                </span>
+                                <span className="rounded bg-white/[0.1] px-1.5 py-0.5 text-[10px] font-semibold text-[#F5F5F5]">
+                                  {q}
+                                </span>
+                              </button>
+                            ))
+                        ) : parsedSource.safeUrl ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleStartEpisodeDownload(parsedSource.safeUrl!, qualityBadge)
+                            }
+                            className="flex h-[40px] w-full items-center justify-center gap-2 rounded-[8px] bg-white px-3 text-[13px] font-semibold text-black transition-colors hover:bg-white/90"
+                          >
+                            <Download className="h-4 w-4" strokeWidth={2} />
+                            <span>Download Video</span>
+                          </button>
+                        ) : null}
+
+                        {downloadState.statusText && !downloadState.error && (
+                          <p className="pt-1 text-[11.5px] font-medium text-[#2de08d]">
+                            {downloadState.statusText}
+                          </p>
+                        )}
+                        {downloadState.error && (
+                          <p className="pt-1 text-[11.5px] text-red-400">
+                            {downloadState.error}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           )}
 
           <button
@@ -1867,11 +2172,12 @@ export function PlaybackModal({
           </>
         )}
 
-        {/* Click-away transparent backdrop for Settings / Subtitles / Cast / Episodes panels */}
+        {/* Click-away transparent backdrop for Settings / Subtitles / Cast / Episodes / Download panels */}
         {(openPanel === 'settings' ||
           openPanel === 'subtitles' ||
           openPanel === 'cast' ||
-          openPanel === 'episodes') && (
+          openPanel === 'episodes' ||
+          openPanel === 'download') && (
           <div
             aria-hidden="true"
             onClick={() => {
@@ -2019,18 +2325,18 @@ export function PlaybackModal({
                   strokeWidth={2}
                 />
               </button>
-              <div className="min-w-0 flex-1">
-                <h1 className="truncate font-display text-base font-bold leading-tight tracking-tight text-[#F5F5F5] sm:text-2xl max-lg:landscape:text-[17px]">
+              <div className="min-w-0 flex-1 pr-1">
+                <h1 className="whitespace-normal break-words font-display text-[15px] font-bold leading-snug tracking-tight text-[#F5F5F5] sm:text-2xl max-lg:landscape:text-[17px]">
                   Panchayat
                 </h1>
-                <p className="mt-0.5 truncate text-xs font-medium text-[#A1A1AA] sm:text-[14px] max-lg:landscape:text-[12px]">
+                <p className="mt-0.5 whitespace-normal break-words text-[12px] font-medium leading-snug text-[#A1A1AA] sm:text-[14px] max-lg:landscape:text-[12px]">
                   {episodeLabel}
                 </p>
               </div>
             </div>
 
-            {/* Top-Right Toolbar: Episode selector, Closed captions, Settings, Picture-in-Picture, External playback, Fullscreen */}
-            <div className="flex shrink-0 items-center gap-[12px] max-lg:landscape:gap-[8px] max-sm:portrait:gap-[8px]">
+            {/* Top-Right Toolbar: Compact essentials in vertical portrait (Episodes, Settings, Fullscreen); all 6 icons in horizontal landscape & desktop */}
+            <div className="flex shrink-0 items-center gap-[12px] max-lg:landscape:gap-[8px] max-md:portrait:gap-[6px]">
               {/* 1. Episode Selector Button (Opens Right-Aligned Side Drawer) */}
               {!isTrailer && onSelectEpisode && (
                 <button
@@ -2043,21 +2349,21 @@ export function PlaybackModal({
                   }}
                   aria-label="Episode selector"
                   aria-expanded={openPanel === 'episodes'}
-                  className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
+                  className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] max-md:portrait:h-[36px] max-md:portrait:w-[36px] ${
                     openPanel === 'episodes'
                       ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
                       : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
                   }`}
                 >
                   <ListVideo
-                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px] max-md:portrait:h-[20px] max-md:portrait:w-[20px]"
                     strokeWidth={1.9}
                   />
                 </button>
               )}
 
-              {/* 2. Closed Captions (Subtitles) Button + Anchored Glassmorphism Popup */}
-              <div className="relative">
+              {/* 2. Closed Captions (Subtitles) Button — shown in horizontal/landscape & desktop (also accessible inside Settings in vertical portrait) */}
+              <div className="relative max-md:portrait:hidden">
                 <button
                   type="button"
                   onClick={() => {
@@ -2137,14 +2443,14 @@ export function PlaybackModal({
                   }}
                   aria-label="Settings"
                   aria-expanded={openPanel === 'settings'}
-                  className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
+                  className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] max-md:portrait:h-[36px] max-md:portrait:w-[36px] ${
                     openPanel === 'settings'
                       ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
                       : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
                   }`}
                 >
                   <Settings
-                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px] max-md:portrait:h-[20px] max-md:portrait:w-[20px]"
                     strokeWidth={1.9}
                   />
                 </button>
@@ -2504,13 +2810,13 @@ export function PlaybackModal({
                 </AnimatePresence>
               </div>
 
-              {/* 4. Picture-in-Picture Toggle */}
+              {/* 4. Picture-in-Picture Toggle — shown in horizontal/landscape & desktop */}
               <button
                 type="button"
                 onClick={togglePictureInPicture}
                 aria-label="Picture in Picture"
                 aria-pressed={isPip}
-                className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
+                className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] max-md:portrait:hidden ${
                   isPip
                     ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
                     : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
@@ -2522,8 +2828,8 @@ export function PlaybackModal({
                 />
               </button>
 
-              {/* 5. External Playback (Cast) Button + Anchored Glassmorphism Contextual Menu */}
-              <div className="relative">
+              {/* 5. External Playback (Cast) Button — shown in horizontal/landscape & desktop */}
+              <div className="relative max-md:portrait:hidden">
                 <button
                   type="button"
                   onClick={() => {
@@ -2600,7 +2906,7 @@ export function PlaybackModal({
                 onClick={toggleFullscreen}
                 aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
                 aria-pressed={isFullscreen}
-                className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] ${
+                className={`relative flex h-[40px] w-[40px] items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out after:absolute after:-inset-[2px] after:content-[''] active:scale-[0.90] focus-visible:outline-2 focus-visible:outline-white max-lg:landscape:h-[36px] max-lg:landscape:w-[36px] max-lg:landscape:after:-inset-[4px] max-md:portrait:h-[36px] max-md:portrait:w-[36px] ${
                   isFullscreen
                     ? 'bg-[rgba(255,255,255,0.18)] text-[#FFFFFF]'
                     : 'bg-transparent text-[#FFFFFF] hover:bg-[rgba(255,255,255,0.08)]'
@@ -2608,12 +2914,12 @@ export function PlaybackModal({
               >
                 {isFullscreen ? (
                   <Minimize2
-                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px] max-md:portrait:h-[20px] max-md:portrait:w-[20px]"
                     strokeWidth={1.9}
                   />
                 ) : (
                   <Maximize2
-                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px]"
+                    className="h-[22px] w-[22px] max-lg:landscape:h-[20px] max-lg:landscape:w-[20px] max-md:portrait:h-[20px] max-md:portrait:w-[20px]"
                     strokeWidth={1.9}
                   />
                 )}
@@ -2838,7 +3144,7 @@ export function PlaybackModal({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-1.5">
                           <p
-                            className={`line-clamp-2 text-[13.5px] font-semibold leading-snug max-lg:landscape:text-[13px] ${
+                            className={`break-words text-[13.5px] font-semibold leading-snug max-lg:landscape:text-[13px] ${
                               isCurrent ? 'text-[#FFFFFF]' : 'text-[#F5F5F5]'
                             }`}
                           >
@@ -2930,18 +3236,22 @@ export function PlaybackModal({
         </AnimatePresence>
 
         {/* LAYER 3B: Center Transport Controls (-10s | Translucent Circle Pause/Play | +10s) */}
-        {!isEmbedVideo && !isScreenLocked && (
+        {!isEmbedVideo && !isScreenLocked && (() => {
+          const isCenterControlsVisible =
+            (!isBuffering || backwardSeekAnim.active || forwardSeekAnim.active) &&
+            !isHolding2x &&
+            (showControls ||
+              !isPlaying ||
+              Boolean(openPanel) ||
+              backwardSeekAnim.active ||
+              forwardSeekAnim.active);
+          const centerBtnPointerClass = isCenterControlsVisible
+            ? 'pointer-events-auto'
+            : 'pointer-events-none';
+          return (
           <div
             className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-10 transition-opacity duration-150 sm:gap-16 ${
-              (!isBuffering || backwardSeekAnim.active || forwardSeekAnim.active) &&
-              !isHolding2x &&
-              (showControls ||
-                !isPlaying ||
-                Boolean(openPanel) ||
-                backwardSeekAnim.active ||
-                forwardSeekAnim.active)
-                ? 'opacity-100'
-                : 'opacity-0'
+              isCenterControlsVisible ? 'opacity-100' : 'opacity-0'
             }`}
           >
             {/* Rewind 10s Button + Ripple + Cumulative Feedback */}
@@ -2991,12 +3301,13 @@ export function PlaybackModal({
 
               <button
                 type="button"
+                tabIndex={isCenterControlsVisible ? 0 : -1}
                 onClick={(e) => {
                   e.stopPropagation();
                   triggerTenSecondSeek('backward');
                 }}
                 aria-label="Rewind 10 seconds"
-                className="pointer-events-auto relative flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-[2px] transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white sm:h-14 sm:w-14"
+                className={`${centerBtnPointerClass} relative flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-[2px] transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white sm:h-14 sm:w-14`}
               >
                 <motion.span
                   key={`backward-press-${backwardSeekAnim.seq}`}
@@ -3032,12 +3343,13 @@ export function PlaybackModal({
             {/* Translucent Circular Pause / Play Button */}
             <button
               type="button"
+              tabIndex={isCenterControlsVisible ? 0 : -1}
               onClick={(e) => {
                 e.stopPropagation();
                 togglePlayPause();
               }}
               aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="pointer-events-auto flex h-16 w-16 items-center justify-center rounded-full border border-white/35 bg-black/45 text-[#F5F5F5] backdrop-blur-[4px] transition-transform hover:scale-105 hover:bg-black/60 active:scale-95 focus-visible:outline-2 focus-visible:outline-white sm:h-[72px] sm:w-[72px]"
+              className={`${centerBtnPointerClass} flex h-16 w-16 items-center justify-center rounded-full border border-white/35 bg-black/45 text-[#F5F5F5] backdrop-blur-[4px] transition-transform hover:scale-105 hover:bg-black/60 active:scale-95 focus-visible:outline-2 focus-visible:outline-white sm:h-[72px] sm:w-[72px]`}
             >
               {isPlaying ? (
                 <Pause className="h-8 w-8 fill-current sm:h-9 sm:w-9" strokeWidth={1.6} />
@@ -3093,12 +3405,13 @@ export function PlaybackModal({
 
               <button
                 type="button"
+                tabIndex={isCenterControlsVisible ? 0 : -1}
                 onClick={(e) => {
                   e.stopPropagation();
                   triggerTenSecondSeek('forward');
                 }}
                 aria-label="Forward 10 seconds"
-                className="pointer-events-auto relative flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-[2px] transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white sm:h-14 sm:w-14"
+                className={`${centerBtnPointerClass} relative flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur-[2px] transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white sm:h-14 sm:w-14`}
               >
                 <motion.span
                   key={`forward-press-${forwardSeekAnim.seq}`}
@@ -3131,7 +3444,8 @@ export function PlaybackModal({
               </button>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* Simulated Closed Captions */}
         {!isEmbedVideo && subtitle !== 'Off' && (
@@ -3330,7 +3644,7 @@ export function PlaybackModal({
                 </span>
               </div>
 
-              {/* Right: [Lock] [1.0x] [HD] [Volume] */}
+              {/* Right: [Lock] [1.0x] [HD] [Volume] — compact in vertical portrait, all controls in horizontal landscape & desktop */}
               <div className="flex shrink-0 items-center gap-2.5 sm:gap-3.5">
                 <button
                   type="button"
@@ -3340,7 +3654,7 @@ export function PlaybackModal({
                   }}
                   aria-label="Lock player controls"
                   title="Lock screen controls"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-[#A1A1AA] transition-colors hover:bg-white/10 hover:text-[#F5F5F5]"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-[#A1A1AA] transition-colors hover:bg-white/10 hover:text-[#F5F5F5] max-md:portrait:hidden"
                 >
                   <Lock className="h-[16px] w-[16px]" strokeWidth={1.9} />
                 </button>
@@ -3354,7 +3668,7 @@ export function PlaybackModal({
                     setSpeed(SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length]);
                   }}
                   aria-label={`Playback speed ${effectiveSpeed}x`}
-                  className={`rounded-[6px] border px-2 py-0.5 font-sans text-[12px] font-semibold tabular-nums transition-colors ${
+                  className={`rounded-[6px] border px-2 py-0.5 font-sans text-[12px] font-semibold tabular-nums transition-colors max-md:portrait:hidden ${
                     isHolding2x
                       ? 'border-white bg-white/20 text-white'
                       : 'border-white/40 text-[#F5F5F5] hover:border-white/75 hover:bg-white/[0.08]'
